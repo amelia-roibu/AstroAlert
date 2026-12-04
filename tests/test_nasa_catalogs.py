@@ -3,6 +3,9 @@ import pytest
 
 from app.routers.eclipses import fetch_catalog
 
+# descarca cataloagele reale de pe eclipse.gsfc.nasa.gov; nu ruleaza implicit
+pytestmark = pytest.mark.network
+
 
 @pytest.mark.parametrize(
     "eclipse_type, year",
