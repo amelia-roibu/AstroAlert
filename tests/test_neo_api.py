@@ -205,3 +205,43 @@ def test_default_start_date_is_the_current_utc_date(api_test_environment, monkey
     assert response.status_code == 200
     assert response.json()["start_date"] == "2030-06-30"
     assert requested_params[0]["start_date"] == "2030-06-30"
+
+
+def test_database_error_returns_500_without_internal_details(api_test_environment, caplog):
+    client, TestingSessionLocal = api_test_environment
+    # eroare reala de baza de date: tabelele nu mai exista
+    Base.metadata.drop_all(bind=TestingSessionLocal.kw["bind"])
+
+    response = client.get("/api/neo?start_date=2026-11-10")
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Could not save astronomical events"}
+    # detaliile tehnice ajung doar in log, nu si la client
+    assert "no such table" not in response.text
+    assert "Database error while persisting NEO events" in caplog.text
+
+
+def test_missing_api_key_returns_500(api_test_environment, monkeypatch):
+    client, _ = api_test_environment
+    monkeypatch.setattr(neo_router, "NASA_API_KEY", None)
+
+    response = client.get("/api/neo?start_date=2026-11-10")
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "NASA API key is not configured"}
+
+
+# clientul HTTP real, retinut inainte ca fixture-ul sa-l inlocuiasca
+REAL_HTTPX_CLIENT = nasa_service.httpx.Client
+
+
+@pytest.mark.parametrize("nasa_status", [400, 429, 500])
+def test_nasa_error_status_returns_502(api_test_environment, monkeypatch, nasa_status):
+    client, _ = api_test_environment
+    transport = nasa_service.httpx.MockTransport(lambda request: nasa_service.httpx.Response(nasa_status))
+    monkeypatch.setattr(nasa_service.httpx, "Client", lambda **kwargs: REAL_HTTPX_CLIENT(transport=transport, **kwargs))
+
+    response = client.get("/api/neo?start_date=2026-11-10")
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "NASA API returned an error"}
