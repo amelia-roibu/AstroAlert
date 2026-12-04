@@ -12,6 +12,10 @@ from app.services.persistence import (persist_eclipse_events, is_eclipse_catalog
 
 logger = logging.getLogger(__name__)
 
+# numele oficial al site-ului eclipse.gsfc.nasa.gov; face parte din cheia unica
+# (source, external_id), deci schimbarea lui cere o migrare de date
+ECLIPSE_SOURCE = "NASA Eclipse Web Site"
+
 # cataloagele decenale NASA; cheia 2020 este pagina 2011-2020
 NASA_CATALOGS = {
     "solar": {
@@ -88,7 +92,7 @@ def parse_nasa_eclipses(html: str, eclipse_type: str) -> list[dict]:
         normalized.append({"id": f"NASA-{eclipse_type.upper()}-{event_date.isoformat()}",
                             "name": f"{subtype} {eclipse_type.capitalize()} Eclipse of {date_text}",
                             "event_date": event_date,
-                            "source": "NASA",
+                            "source": ECLIPSE_SOURCE,
                             "eclipse_type": eclipse_type,
                             "eclipse_subtype": subtype.lower(),
                             "greatest_eclipse_td": greatest_eclipse_td,

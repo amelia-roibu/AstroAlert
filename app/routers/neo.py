@@ -44,4 +44,5 @@ def get_nasa_neo(start_date: date = Query(default_factory=date.today), # aici se
 
     return NeoFeedResponse(start_date=start_date,
                            total_events=len(events),
+                           matched_events=len(filtered_events),
                            events=filtered_events)

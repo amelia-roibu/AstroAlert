@@ -32,7 +32,7 @@ def test_nasa_catalog_returns_valid_events(eclipse_type, year):
         decade_end = decade_start + 9
 
         assert decade_start <= event.event_date.year <= decade_end
-        assert event.source == "NASA"
+        assert event.source == "NASA Eclipse Web Site"
         assert event.id.startswith(f"NASA-{eclipse_type.upper()}-")
         assert event.name
         assert event.eclipse_subtype

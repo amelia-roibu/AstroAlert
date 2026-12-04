@@ -1,7 +1,7 @@
 # aici avem data models
 
 from datetime import date
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from app.schemas.common import AstronomicalEventBase
 
 
@@ -19,5 +19,6 @@ class NeoEvent(AstronomicalEventBase):
 # raspunsul complet al endpointului
 class NeoFeedResponse(BaseModel):
     start_date: date
-    total_events: int
+    total_events: int = Field(description="Number of close approaches returned by NASA for the 7 days starting at start_date, before filters")
+    matched_events: int = Field(description="Number of close approaches that match the filters (the length of events)")
     events: list[NeoEvent]
