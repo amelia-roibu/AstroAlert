@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from app.database.connection import Base
 from app.models import AstronomicalEvent, EclipseDetail
 from app.schemas.eclipse import EclipseEvent
-from app.services.persistence import persist_eclipse_events
+from app.services.persistence import get_eclipse_events_from_db, persist_eclipse_events
 
 
 @pytest.fixture
@@ -148,3 +148,34 @@ def test_rollback_on_error(db_session, sample_eclipses, monkeypatch):
     # Verificam daca modificarile au fost anulate.
     assert db_session.query(AstronomicalEvent).count() == 0
     assert db_session.query(EclipseDetail).count() == 0
+
+
+def eclipse_on(event_date, eclipse_type="solar"):
+    return EclipseEvent(id=f"NASA-{eclipse_type.upper()}-{event_date.isoformat()}",
+                        name=f"Eclipse of {event_date.isoformat()}",
+                        event_date=event_date,
+                        source="NASA Eclipse Web Site",
+                        eclipse_type=eclipse_type,
+                        eclipse_subtype="partial",
+                        magnitude=0.5,
+                        saros_number=100)
+
+
+def test_reading_from_db_returns_only_the_requested_type(db_session, sample_eclipses):
+    persist_eclipse_events(db_session, sample_eclipses)
+
+    solar = get_eclipse_events_from_db(db_session, "solar", 2024)
+    lunar = get_eclipse_events_from_db(db_session, "lunar", 2024)
+
+    assert [event.id for event in solar] == ["NASA-SOLAR-2024-04-08"]
+    assert [event.id for event in lunar] == ["NASA-LUNAR-2024-03-25"]
+
+
+def test_reading_from_db_includes_january_1_only_in_its_own_year(db_session):
+    persist_eclipse_events(db_session, [eclipse_on(date(2024, 1, 1)),
+                                        eclipse_on(date(2024, 12, 31)),
+                                        eclipse_on(date(2025, 1, 1))])
+
+    events = get_eclipse_events_from_db(db_session, "solar", 2024)
+
+    assert [event.event_date for event in events] == [date(2024, 1, 1), date(2024, 12, 31)]

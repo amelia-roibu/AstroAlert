@@ -327,3 +327,12 @@ def test_min_magnitude_greater_than_max_magnitude_is_rejected(monkeypatch, isola
     assert response.json() == {"detail": "min_magnitude must be less than or equal to max_magnitude"}
     # nu descarcam nimic de la NASA pentru o cerere invalida
     assert calls == []
+
+
+def test_equal_min_and_max_magnitude_is_allowed(monkeypatch, isolated_db):
+    no_catalog_download(monkeypatch)
+
+    response = client.get("/api/eclipses/solar?year=2024&min_magnitude=1.05&max_magnitude=1.05")
+
+    assert response.status_code == 200
+    assert response.json()["matched_events"] == 1

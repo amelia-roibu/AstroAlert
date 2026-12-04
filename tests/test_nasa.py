@@ -12,7 +12,7 @@ def sample_data():
                     "name": "Test Asteroid",
                     "is_potentially_hazardous_asteroid": False,
                     "estimated_diameter": {
-                        "kilometers": {"estimated_diameter_max": 0.5}
+                        "kilometers": {"estimated_diameter_min": 0.2, "estimated_diameter_max": 0.5}
                     },
                     "close_approach_data": [
                         {
@@ -63,6 +63,8 @@ def test_normalize_multiple_approaches_on_the_same_date(sample_data):
     assert len(events) == 2
     assert events[0].miss_distance_km == 1_000_000
     assert events[1].miss_distance_km == 1_200_000
+    # fiecare apropiere are propriul external_id, altfel a doua ar suprascrie prima in baza
+    assert [event.external_id for event in events] == ["12345:1794564000000", "12345:1794567600000"]
     assert all(event.close_approach_date == date(2026, 11, 13) for event in events)
 
 def test_normalize_empty_feed():

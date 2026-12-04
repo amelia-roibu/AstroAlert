@@ -171,12 +171,13 @@ def test_matched_events_counts_only_filtered_events(api_test_environment):
 def test_default_start_date_is_the_current_utc_date(api_test_environment, monkeypatch):
     client, _ = api_test_environment
 
-    # 5 decembrie, 23:30 UTC = 6 decembrie, 01:30 ora Romaniei;
-    # NASA lucreaza pe zile UTC, deci ziua implicita trebuie sa fie 5 decembrie
+    # 30 iunie 2030, 23:30 UTC = 1 iulie, 02:30 ora Romaniei;
+    # NASA lucreaza pe zile UTC, deci ziua implicita trebuie sa fie 30 iunie;
+    # data e departe de ziua rularii, ca testul sa nu treaca din coincidenta
     class FixedClock(datetime):
         @classmethod
         def now(cls, tz=None):
-            return datetime(2026, 12, 5, 23, 30, tzinfo=timezone.utc).astimezone(tz)
+            return datetime(2030, 6, 30, 23, 30, tzinfo=timezone.utc).astimezone(tz)
 
     monkeypatch.setattr(neo_router, "datetime", FixedClock)
 
@@ -202,5 +203,5 @@ def test_default_start_date_is_the_current_utc_date(api_test_environment, monkey
     response = client.get("/api/neo")
 
     assert response.status_code == 200
-    assert response.json()["start_date"] == "2026-12-05"
-    assert requested_params[0]["start_date"] == "2026-12-05"
+    assert response.json()["start_date"] == "2030-06-30"
+    assert requested_params[0]["start_date"] == "2030-06-30"
