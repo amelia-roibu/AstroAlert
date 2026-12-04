@@ -1,9 +1,18 @@
 import os
+from pathlib import Path
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
+# radacina proiectului: app/database/connection.py -> AstroAlert/
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+def default_database_url() -> str:
+    # calea se calculeaza fata de proiect, nu fata de folderul din care
+    # pornim aplicatia, ca sa folosim mereu aceeasi baza de date
+    return f"sqlite:///{(PROJECT_ROOT / 'astroalert.db').as_posix()}"
+
 # poate fi suprascrisa din mediu (de ex. testele folosesc o baza temporara)
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./astroalert.db")
+DATABASE_URL = os.getenv("DATABASE_URL", default_database_url())
 
 # componenta sqlalchemy care gestioneaza comunicarea cu baza de date
 engine = create_engine(DATABASE_URL,
