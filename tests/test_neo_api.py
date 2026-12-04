@@ -7,6 +7,7 @@ from app.main import app
 from app.database.connection import Base, get_db
 from app.models import Asteroid, AstronomicalEvent, NeoApproach
 import app.routers.neo as neo_router
+import app.services.nasa as nasa_service
 
 @pytest.fixture
 def api_test_environment(tmp_path, monkeypatch):
@@ -85,7 +86,7 @@ def api_test_environment(tmp_path, monkeypatch):
             return FakeResponse()
 
     # inlocuim clientul HTTP real cu cel simulat
-    monkeypatch.setattr(neo_router.httpx, "Client", FakeClient)
+    monkeypatch.setattr(nasa_service.httpx, "Client", FakeClient)
 
     client = TestClient(app)
 
@@ -137,9 +138,9 @@ def test_get_neo_endpoint_when_nasa_is_unavailable(api_test_environment, monkeyp
             pass
 
         def get(self, *args, **kwargs):
-            raise neo_router.httpx.ConnectError("connection refused")
+            raise nasa_service.httpx.ConnectError("connection refused")
 
-    monkeypatch.setattr(neo_router.httpx, "Client", UnreachableClient)
+    monkeypatch.setattr(nasa_service.httpx, "Client", UnreachableClient)
 
     response = client.get("/api/neo?start_date=2026-11-10")
 

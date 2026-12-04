@@ -3,7 +3,11 @@
 
 from datetime import date
 
+import httpx
+
+from app.core.config import NASA_API_URL
 from app.schemas.neo import NeoEvent
+from app.services.nasa_errors import (NasaConfigurationError, NasaDataError, NasaResponseError, NasaUnavailableError,)
 
 def normalize_neo_feed(nasa_data: dict) -> list[NeoEvent]:
     normalized_events = []
@@ -35,3 +39,38 @@ def normalize_neo_feed(nasa_data: dict) -> list[NeoEvent]:
                 normalized_events.append(event)
 
     return normalized_events
+
+def fetch_neo_feed(start_date: date, api_key: str | None) -> list[NeoEvent]:
+    # descarca apropierile din cele 7 zile care incep cu start_date
+    # si le transforma in evenimente NeoEvent
+    # la eroare arunca NasaError (vezi nasa_errors.py), nu HTTPException
+    if not api_key:
+        raise NasaConfigurationError("NASA API key is not configured")
+
+    params = {"start_date": start_date.isoformat(),
+              "api_key": api_key}
+
+    try:
+        # httpx.Client deschide un client HTTP sincron, cu timeout de 15 secunde
+        with httpx.Client(timeout=15.0) as client:
+            # trimite cererea catre NASA si asteapta raspunsul
+            response = client.get(NASA_API_URL, params=params)
+            # daca raspunsul indica o eroare, se genereaza o exceptie
+            response.raise_for_status()
+            nasa_data = response.json()
+
+    except httpx.HTTPStatusError as error:
+        raise NasaResponseError("NASA API returned an error",
+                                status_code=error.response.status_code) from error
+    # daca n-am reusit sa comunicam cu NASA, de ex din cauza unei probleme de retea
+    except httpx.RequestError as error:
+        raise NasaUnavailableError("NASA API is currently unavailable") from error
+
+    except ValueError as error:
+        raise NasaDataError("NASA API returned invalid JSON") from error
+
+    try:
+        return normalize_neo_feed(nasa_data)
+
+    except (KeyError, TypeError, ValueError) as error:
+        raise NasaDataError("NASA API returned an unexpected data format") from error
