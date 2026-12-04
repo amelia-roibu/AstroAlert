@@ -1,5 +1,5 @@
 from app.database.connection import Base, engine
-from app.models import Asteroid, AstronomicalEvent, NeoApproach
+import app.models  # noqa: F401  inregistreaza toate modelele in Base.metadata
 
 def create_tables():
     # contine informatiile despre toate tabelele declarate prin clasele SQLAlchemy

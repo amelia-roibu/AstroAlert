@@ -2,7 +2,6 @@ from datetime import datetime
 from uuid import uuid4
 from app.database.connection import SessionLocal
 from app.models import Asteroid, AstronomicalEvent, NeoApproach
-from app.routers.neo import router
 
 
 def demo_database_relationship():
