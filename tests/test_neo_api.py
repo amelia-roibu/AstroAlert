@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -166,3 +166,41 @@ def test_matched_events_counts_only_filtered_events(api_test_environment):
     assert data["total_events"] == 1
     assert data["matched_events"] == 0
     assert data["events"] == []
+
+
+def test_default_start_date_is_the_current_utc_date(api_test_environment, monkeypatch):
+    client, _ = api_test_environment
+
+    # 5 decembrie, 23:30 UTC = 6 decembrie, 01:30 ora Romaniei;
+    # NASA lucreaza pe zile UTC, deci ziua implicita trebuie sa fie 5 decembrie
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 5, 23, 30, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr(neo_router, "datetime", FixedClock)
+
+    requested_params = []
+
+    class RecordingClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def get(self, url, params=None, **kwargs):
+            requested_params.append(params)
+            return nasa_service.httpx.Response(200, json={"near_earth_objects": {}},
+                                               request=nasa_service.httpx.Request("GET", url))
+
+    monkeypatch.setattr(nasa_service.httpx, "Client", RecordingClient)
+
+    response = client.get("/api/neo")
+
+    assert response.status_code == 200
+    assert response.json()["start_date"] == "2026-12-05"
+    assert requested_params[0]["start_date"] == "2026-12-05"

@@ -2,12 +2,35 @@
 # despre cererile HTTP sau endpoint-uri
 
 from datetime import time, datetime
+from typing import Callable, TypeVar
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.models import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, EclipseSync,)
 from app.schemas.neo import NeoEvent
 from app.schemas.eclipse import EclipseEvent
 
+T = TypeVar("T")
+
+# de cate ori incercam o salvare care s-a lovit de o constrangere de unicitate
+MAX_SAVE_ATTEMPTS = 3
+
+def retry_on_conflict(db: Session, save: Callable[[], T]) -> T:
+    # salvarea verifica intai daca randul exista, apoi il insereaza; doua cereri
+    # simultane pot trece amandoua de verificare, iar a doua primeste IntegrityError
+    # dupa rollback randul exista deja, deci la reincercare se face update
+    for attempt in range(1, MAX_SAVE_ATTEMPTS + 1):
+        try:
+            return save()
+        except IntegrityError:
+            db.rollback()
+            if attempt == MAX_SAVE_ATTEMPTS:
+                raise
+
+
 def persist_neo_events(db: Session, events: list[NeoEvent]) -> int:
+    return retry_on_conflict(db, lambda: _persist_neo_events_once(db, events))
+
+def _persist_neo_events_once(db: Session, events: list[NeoEvent]) -> int:
     # salveaza sau updateaza Neo events in baza de date si returneaza
     # numarul de evenimente procesate
     if not events:
@@ -80,6 +103,9 @@ def persist_neo_events(db: Session, events: list[NeoEvent]) -> int:
 
 
 def persist_eclipse_events(db: Session, events: list[EclipseEvent]) -> int:
+    return retry_on_conflict(db, lambda: _persist_eclipse_events_once(db, events))
+
+def _persist_eclipse_events_once(db: Session, events: list[EclipseEvent]) -> int:
     # salveaza sau actualizeaza eclipsele in baza de date
     # si returneaza numarul de evenimente procesate
     if not events:
@@ -156,6 +182,10 @@ def mark_eclipse_catalog_synced(db: Session, eclipse_type: str, catalog_decade: 
                                       catalog_decade=catalog_decade)
         db.add(synchronization)
         db.commit()
+
+    except IntegrityError:
+        # alta cerere a marcat deja catalogul ca sincronizat: rezultatul e acelasi
+        db.rollback()
 
     except Exception:
         db.rollback()

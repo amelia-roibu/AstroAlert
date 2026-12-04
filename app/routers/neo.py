@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 import logging
 from fastapi import APIRouter, Query, HTTPException, Depends
 from sqlalchemy.exc import SQLAlchemyError
@@ -16,13 +16,20 @@ router = APIRouter(prefix="/api",
                    tags=["Astronomical Events"])
 # tagurile sunt folosite in principal pentru organizarea documentatiei interactive Swagger
 
+def utc_today() -> date:
+    # datele NASA NeoWs sunt pe zile UTC; date.today() ar folosi fusul orar al
+    # serverului (ora Romaniei local, UTC pe Azure), deci "azi" ar diferi
+    return datetime.now(timezone.utc).date()
+
 @router.get("/neo", response_model=NeoFeedResponse)
 # functie sincrona (def): FastAPI o ruleaza intr-un thread separat, asa ca
 # serverul poate gestiona alte cereri cat timp asteptam raspunsul NASA
-def get_nasa_neo(start_date: date = Query(default_factory=date.today), # aici se transmite numele functiei, adica today()
+def get_nasa_neo(start_date: date = Query(default_factory=utc_today, # se transmite functia, apelata la fiecare cerere
+                                          description="First day of the 7-day window (UTC date). Defaults to the current UTC date."),
                 hazardous_only: bool = Query(default=False),
                 max_distance_km: float | None = Query(default=None, gt=0),
-                min_diameter_km: float | None = Query(default=None, gt=0),
+                min_diameter_km: float | None = Query(default=None, gt=0,
+                                                      description="Minimum diameter in km, compared with the upper bound of NASA's size estimate (estimated_diameter_max)."),
                 min_velocity_km_h: float | None = Query(default=None, gt=0),
                 db: Session = Depends(get_db),):
     # erorile NASA (NasaError) sunt transformate in raspunsuri HTTP in app/main.py
