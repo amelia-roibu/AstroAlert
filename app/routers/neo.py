@@ -18,8 +18,8 @@ router = APIRouter(prefix="/api",
 # tagurile sunt folosite in principal pentru organizarea documentatiei interactive Swagger
 
 @router.get("/neo", response_model=NeoFeedResponse)
-# folosim async def pt ca serverul sa poata gestiona si alte operatii
-# in timp ce asteapta raspunsul NASA, ca sa nu blocheze executia
+# functie sincrona (def): FastAPI o ruleaza intr-un thread separat, asa ca
+# serverul poate gestiona alte cereri cat timp asteptam raspunsul NASA
 def get_nasa_neo(start_date: date = Query(default_factory=date.today), # aici se transmite numele functiei, adica today()
                 hazardous_only: bool = Query(default=False),
                 max_distance_km: float | None = Query(default=None, gt=0),
@@ -34,7 +34,7 @@ def get_nasa_neo(start_date: date = Query(default_factory=date.today), # aici se
               "api_key": NASA_API_KEY}
 
     try:
-        # httpx.AsyncClient deschide un client HTTP asincron
+        # httpx.Client deschide un client HTTP sincron, cu timeout de 15 secunde
         with httpx.Client(timeout=15.0) as client:
             # trimite cererea catre NASA si asteapta raspunsul
             response = client.get(NASA_API_URL, params=params)
@@ -49,7 +49,7 @@ def get_nasa_neo(start_date: date = Query(default_factory=date.today), # aici se
     # daca n-am reusit sa comunicam cu NASA, de ex din cauza unei probleme de retea
     except httpx.RequestError as error:
         raise HTTPException(status_code=503,
-                            detail="NASA API is currently unvailable") from error
+                            detail="NASA API is currently unavailable") from error
 
     except ValueError as error:
         raise HTTPException(status_code=502,

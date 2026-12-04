@@ -121,3 +121,35 @@ def test_get_neo_endpoint_and_persist_data(api_test_environment):
         assert db.query(NeoApproach).count() == 1
     finally:
         db.close()
+
+def test_get_neo_endpoint_when_nasa_is_unavailable(api_test_environment, monkeypatch):
+    client, TestingSessionLocal = api_test_environment
+
+    # simulam o problema de retea: NASA nu poate fi contactat
+    class UnreachableClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def get(self, *args, **kwargs):
+            raise neo_router.httpx.ConnectError("connection refused")
+
+    monkeypatch.setattr(neo_router.httpx, "Client", UnreachableClient)
+
+    response = client.get("/api/neo?start_date=2026-11-10")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "NASA API is currently unavailable"}
+
+    # nu trebuie salvat nimic in baza de date
+    db = TestingSessionLocal()
+
+    try:
+        assert db.query(AstronomicalEvent).count() == 0
+    finally:
+        db.close()

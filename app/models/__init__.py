@@ -3,4 +3,4 @@
 
 from app.models.astronomy import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, EclipseSync,)
 
-__all__ = ["Asteroid", "AstronomicalEvent", "NeoApproach", "EclipseDetail",]
+__all__ = ["Asteroid", "AstronomicalEvent", "NeoApproach", "EclipseDetail", "EclipseSync",]

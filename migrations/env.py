@@ -19,7 +19,7 @@ if config.config_file_name is not None:
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
 from app.database.connection import Base, DATABASE_URL
-from app.models import Asteroid, AstronomicalEvent, NeoApproach
+import app.models  # noqa: F401  inregistreaza toate modelele in Base.metadata
 
 config.set_main_option("sqlalchemy.url", DATABASE_URL)
 target_metadata = Base.metadata
