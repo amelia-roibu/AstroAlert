@@ -154,3 +154,27 @@ def test_fetch_eclipse_catalog_with_invalid_data(monkeypatch, html):
 
     with pytest.raises(NasaDataError):
         nasa_eclipses.fetch_eclipse_catalog("solar", 2024)
+
+
+@pytest.mark.parametrize("year, decade", [(2020, 2020), (2021, 2021), (2030, 2021), (2031, 2031),
+                                          (2040, 2031), (2041, 2041), (2050, 2041)])
+def test_catalog_decade_at_the_decade_limits(year, decade):
+    # cataloagele NASA acopera 2011-2020, 2021-2030 etc., deci anul care se
+    # termina in 0 apartine deceniului anterior
+    assert nasa_eclipses.get_catalog_decade(year) == decade
+
+
+def test_every_supported_year_has_a_catalog():
+    for year in range(2020, 2051):
+        assert nasa_eclipses.get_catalog_url("solar", year)
+        assert nasa_eclipses.get_catalog_url("lunar", year)
+
+
+def test_second_60_is_rounded_to_the_next_minute(monkeypatch):
+    # NASA scrie uneori secunda 60, care nu este o ora valida
+    html = ECLIPSE_HTML.replace("18:18:29", "18:18:60")
+    use_nasa_handler(monkeypatch, nasa_eclipses, respond_with({"status_code": 200, "text": html}))
+
+    events = nasa_eclipses.fetch_eclipse_catalog("solar", 2024)
+
+    assert events[0].greatest_eclipse_td == time(18, 19, 0)

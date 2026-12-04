@@ -73,3 +73,14 @@ def test_no_filters():
     events = sample_events()
     result = filter_eclipse_events(events)
     assert len(result) == len(events)
+
+
+def test_filter_by_max_magnitude():
+    result = filter_eclipse_events(sample_events(), max_magnitude=1.0)
+    assert [event.eclipse_subtype for event in result] == ["annular"]
+
+
+def test_magnitude_limits_are_inclusive():
+    # o eclipsa cu magnitudinea exact egala cu limita este inclusa
+    assert len(filter_eclipse_events(sample_events(), min_magnitude=1.057)) == 1
+    assert len(filter_eclipse_events(sample_events(), max_magnitude=0.932)) == 1
