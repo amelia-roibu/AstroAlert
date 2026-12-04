@@ -108,6 +108,7 @@ def test_get_neo_endpoint_and_persist_data(api_test_environment):
 
     assert data["start_date"] == "2026-11-10"
     assert data["total_events"] == 1
+    assert data["matched_events"] == 1
     assert len(data["events"]) == 1
 
     assert data["events"][0]["name"] == "Asteroid Alpha"
@@ -154,3 +155,14 @@ def test_get_neo_endpoint_when_nasa_is_unavailable(api_test_environment, monkeyp
         assert db.query(AstronomicalEvent).count() == 0
     finally:
         db.close()
+
+
+def test_matched_events_counts_only_filtered_events(api_test_environment):
+    client, _ = api_test_environment
+
+    # apropierea simulata este la 5.000.000 km, deci filtrul o exclude
+    data = client.get("/api/neo?start_date=2026-11-10&max_distance_km=1000").json()
+
+    assert data["total_events"] == 1
+    assert data["matched_events"] == 0
+    assert data["events"] == []

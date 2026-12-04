@@ -1,7 +1,11 @@
 from datetime import time
 from typing import Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from app.schemas.common import AstronomicalEventBase
+
+# tipurile de eclipsa care apar in cataloagele NASA (verificate pentru 2011-2050)
+SolarEclipseSubtype = Literal["total", "annular", "hybrid", "partial"]
+LunarEclipseSubtype = Literal["total", "partial", "penumbral"]
 
 class EclipseEvent(AstronomicalEventBase):
     eclipse_type: Literal["solar", "lunar"]
@@ -14,7 +18,7 @@ class EclipseEvent(AstronomicalEventBase):
 
 # raspunsul endpointului care va returna lista de eclipse in parametri
 class EclipseListResponse(BaseModel):
-    start_year: int
-    end_year: int
-    total_events: int
+    year: int
+    total_events: int = Field(description="Number of eclipses of this type in the requested year, before filters")
+    matched_events: int = Field(description="Number of eclipses that match the filters (the length of events)")
     events: list[EclipseEvent]

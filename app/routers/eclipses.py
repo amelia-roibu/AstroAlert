@@ -1,9 +1,11 @@
 import logging
+from typing import Annotated
 from fastapi import APIRouter, Query, HTTPException, Depends
+from pydantic import BeforeValidator
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 from app.database.connection import get_db
-from app.schemas.eclipse import EclipseListResponse
+from app.schemas.eclipse import EclipseListResponse, LunarEclipseSubtype, SolarEclipseSubtype
 from app.services.nasa_eclipses import synchronize_eclipse_catalog
 from app.services.persistence import get_eclipse_events_from_db
 from app.services.filtering import filter_eclipse_events
@@ -13,6 +15,14 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api",
                    tags=["Astronomical Events"])
 
+def lowercase(value):
+    # acceptam si "Total" sau "TOTAL", ca inainte de validarea stricta
+    return value.lower() if isinstance(value, str) else value
+
+# tipul de eclipsa este validat: o valoare necunoscuta da 422, nu o lista goala
+SolarSubtypeQuery = Annotated[SolarEclipseSubtype | None, BeforeValidator(lowercase), Query()]
+LunarSubtypeQuery = Annotated[LunarEclipseSubtype | None, BeforeValidator(lowercase), Query()]
+
 def get_eclipses(db: Session,
                  eclipse_type: str,
                  year: int,
@@ -21,6 +31,11 @@ def get_eclipses(db: Session,
                  max_magnitude: float | None = None,
                  saros_number: int | None = None,
                  visibility_region: str | None = None) -> EclipseListResponse:
+    # verificam intervalul inainte de orice descarcare de la NASA
+    if min_magnitude is not None and max_magnitude is not None and min_magnitude > max_magnitude:
+        raise HTTPException(status_code=422,
+                            detail="min_magnitude must be less than or equal to max_magnitude")
+
     # erorile NASA (NasaError) sunt transformate in raspunsuri HTTP in app/main.py
     try:
         synchronize_eclipse_catalog(db, eclipse_type, year)
@@ -40,13 +55,14 @@ def get_eclipses(db: Session,
         raise HTTPException(status_code=500,
                             detail="Could not retrieve eclipse events") from error
 
-    return EclipseListResponse(start_year=year,
-                               end_year=year,
+    return EclipseListResponse(year=year,
                                total_events=total_events,
+                               matched_events=len(events),
                                events=events)
+
 @router.get("/eclipses/solar", response_model=EclipseListResponse)
 def get_solar_eclipses(year: int = Query(..., ge=2020, le=2050),
-                      eclipse_subtype: str | None = Query(default=None),
+                      eclipse_subtype: SolarSubtypeQuery = None,
                       min_magnitude: float | None = Query(default=None),
                       max_magnitude: float | None = Query(default=None),
                       saros_number: int | None = Query(default=None, ge=1),
@@ -58,7 +74,7 @@ def get_solar_eclipses(year: int = Query(..., ge=2020, le=2050),
 
 @router.get("/eclipses/lunar", response_model=EclipseListResponse)
 def get_lunar_eclipses(year: int = Query(..., ge=2020, le=2050),
-                       eclipse_subtype: str | None = Query(default=None),
+                       eclipse_subtype: LunarSubtypeQuery = None,
                        min_magnitude: float | None = Query(default=None),
                        max_magnitude: float | None = Query(default=None),
                        saros_number: int | None = Query(default=None, ge=1),
