@@ -1,7 +1,9 @@
+import os
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-DATABASE_URL = "sqlite:///./astroalert.db"
+# poate fi suprascrisa din mediu (de ex. testele folosesc o baza temporara)
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./astroalert.db")
 
 # componenta sqlalchemy care gestioneaza comunicarea cu baza de date
 engine = create_engine(DATABASE_URL,

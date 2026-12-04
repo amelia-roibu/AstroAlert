@@ -37,7 +37,7 @@ def isolated_db(tmp_path):
     Base.metadata.drop_all(bind=engine)
     engine.dispose()
 
-def test_get_solar_eclipses_success(monkeypatch):
+def test_get_solar_eclipses_success(monkeypatch, isolated_db):
     nasa_html = """
     <html>
     <body>
@@ -84,6 +84,8 @@ def test_get_solar_eclipses_success(monkeypatch):
     </html>
     """
 
+    requested_urls = []
+
     class MockResponse:
         text = nasa_html
 
@@ -98,6 +100,7 @@ def test_get_solar_eclipses_success(monkeypatch):
             pass
 
         def get(self, *args, **kwargs):
+            requested_urls.append(args[0])
             return MockResponse()
 
     monkeypatch.setattr(
@@ -110,6 +113,9 @@ def test_get_solar_eclipses_success(monkeypatch):
 
     assert response.status_code == 200
 
+    # catalogul trebuie descarcat (simulat) in acest test, nu citit dintr-o rulare anterioara
+    assert requested_urls == ["https://eclipse.gsfc.nasa.gov/SEdecade/SEdecade2021.html"]
+
     data = response.json()
 
     assert data["total_events"] == 2
@@ -119,7 +125,7 @@ def test_get_solar_eclipses_success(monkeypatch):
     assert data["events"][1]["eclipse_subtype"] == "annular"
 
 
-def test_get_lunar_eclipses_success(monkeypatch):
+def test_get_lunar_eclipses_success(monkeypatch, isolated_db):
     nasa_html = """
     <html>
     <body>
@@ -148,6 +154,8 @@ def test_get_lunar_eclipses_success(monkeypatch):
     </html>
     """
 
+    requested_urls = []
+
     class MockResponse:
         text = nasa_html
 
@@ -162,6 +170,7 @@ def test_get_lunar_eclipses_success(monkeypatch):
             pass
 
         def get(self, *args, **kwargs):
+            requested_urls.append(args[0])
             return MockResponse()
 
     monkeypatch.setattr(
@@ -173,6 +182,9 @@ def test_get_lunar_eclipses_success(monkeypatch):
     response = client.get("/api/eclipses/lunar?year=2024")
 
     assert response.status_code == 200
+
+    # catalogul trebuie descarcat (simulat) in acest test, nu citit dintr-o rulare anterioara
+    assert requested_urls == ["https://eclipse.gsfc.nasa.gov/LEdecade/LEdecade2021.html"]
 
     data = response.json()
 
