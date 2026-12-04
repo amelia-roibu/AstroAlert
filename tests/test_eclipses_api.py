@@ -336,3 +336,16 @@ def test_equal_min_and_max_magnitude_is_allowed(monkeypatch, isolated_db):
 
     assert response.status_code == 200
     assert response.json()["matched_events"] == 1
+
+
+def test_database_error_returns_500_without_internal_details(monkeypatch, isolated_db, caplog):
+    no_catalog_download(monkeypatch)
+    # eroare reala de baza de date: tabelele nu mai exista
+    Base.metadata.drop_all(bind=isolated_db.kw["bind"])
+
+    response = client.get("/api/eclipses/solar?year=2024")
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Could not retrieve eclipse events"}
+    assert "no such table" not in response.text
+    assert "Database error while retrieving eclipses" in caplog.text
