@@ -25,7 +25,7 @@ def upgrade() -> None:
     sa.Column('event_id', sa.Integer(), nullable=False),
     sa.Column('eclipse_type', sa.String(length=20), nullable=False),
     sa.Column('eclipse_subtype', sa.String(length=30), nullable=False),
-    sa.Column('greatest_eclipse_td', sa.DateTime(), nullable=True),
+    sa.Column('greatest_eclipse_at', sa.DateTime(), nullable=True),
     sa.Column('magnitude', sa.Float(), nullable=True),
     sa.Column('saros_number', sa.Integer(), nullable=True),
     sa.Column('gamma', sa.Float(), nullable=True),
