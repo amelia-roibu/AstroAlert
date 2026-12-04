@@ -1,9 +1,14 @@
-fastapi
-uvicorn[standard]
-httpx
-python-dotenv
-pytest
-sqlalchemy
-alembic
-pydantic
-beautifulsoup4
+# dependentele aplicatiei, cu versiunile testate
+# (instalate si pe Azure App Service la deploy)
+fastapi==0.162.4
+uvicorn[standard]==0.54.0
+httpx==0.28.1
+python-dotenv==1.2.4
+sqlalchemy==2.1.8
+alembic==1.20.1
+pydantic==2.14.3
+beautifulsoup4==4.15.0
+
+# dependenta indirecta (adusa de fastapi), fixata la versiunea testata:
+# de la 1.46.0, fastapi 0.162.4 genereaza un DeprecationWarning la import
+opentelemetry-api==1.45.2
