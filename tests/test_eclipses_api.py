@@ -5,7 +5,7 @@ from app.database.connection import Base, get_db
 from app.models import EclipseSync, AstronomicalEvent
 from fastapi.testclient import TestClient
 from app.main import app
-import app.routers.eclipses as eclipses_router
+import app.services.nasa_eclipses as nasa_eclipses
 
 client = TestClient(app)
 
@@ -104,7 +104,7 @@ def test_get_solar_eclipses_success(monkeypatch, isolated_db):
             return MockResponse()
 
     monkeypatch.setattr(
-        eclipses_router.httpx,
+        nasa_eclipses.httpx,
         "Client",
         lambda **kwargs: MockClient()
     )
@@ -174,7 +174,7 @@ def test_get_lunar_eclipses_success(monkeypatch, isolated_db):
             return MockResponse()
 
     monkeypatch.setattr(
-        eclipses_router.httpx,
+        nasa_eclipses.httpx,
         "Client",
         lambda **kwargs: MockClient()
     )
@@ -212,8 +212,8 @@ def test_catalog_is_downloaded_only_once(monkeypatch, isolated_db):
         return []
 
     monkeypatch.setattr(
-        eclipses_router,
-        "fetch_catalog",
+        nasa_eclipses,
+        "fetch_eclipse_catalog",
         fake_fetch_catalog
     )
 
@@ -242,8 +242,8 @@ def test_solar_and_lunar_catalogs_sync_separately(
         return []
 
     monkeypatch.setattr(
-        eclipses_router,
-        "fetch_catalog",
+        nasa_eclipses,
+        "fetch_eclipse_catalog",
         fake_fetch_catalog
     )
 

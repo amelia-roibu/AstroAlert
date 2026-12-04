@@ -1,6 +1,32 @@
 from datetime import date, time, datetime, timedelta
-from bs4 import BeautifulSoup
+import logging
 import re
+
+import httpx
+from bs4 import BeautifulSoup
+from sqlalchemy.orm import Session
+
+from app.schemas.eclipse import EclipseEvent
+from app.services.nasa_errors import NasaDataError, NasaResponseError, NasaUnavailableError
+from app.services.persistence import (persist_eclipse_events, is_eclipse_catalog_synced, mark_eclipse_catalog_synced,)
+
+logger = logging.getLogger(__name__)
+
+# cataloagele decenale NASA; cheia 2020 este pagina 2011-2020
+NASA_CATALOGS = {
+    "solar": {
+        2020: "https://eclipse.gsfc.nasa.gov/SEdecade/SEdecade2011.html",
+        2021: "https://eclipse.gsfc.nasa.gov/SEdecade/SEdecade2021.html",
+        2031: "https://eclipse.gsfc.nasa.gov/SEdecade/SEdecade2031.html",
+        2041: "https://eclipse.gsfc.nasa.gov/SEdecade/SEdecade2041.html",
+    },
+    "lunar": {
+        2020: "https://eclipse.gsfc.nasa.gov/LEdecade/LEdecade2011.html",
+        2021: "https://eclipse.gsfc.nasa.gov/LEdecade/LEdecade2021.html",
+        2031: "https://eclipse.gsfc.nasa.gov/LEdecade/LEdecade2031.html",
+        2041: "https://eclipse.gsfc.nasa.gov/LEdecade/LEdecade2041.html",
+    }
+}
 
 MONTHS = {
     "Jan": 1,
@@ -72,3 +98,55 @@ def parse_nasa_eclipses(html: str, eclipse_type: str) -> list[dict]:
                             "visibility_regions": visibility})
 
     return normalized
+
+
+def get_catalog_decade(year: int) -> int:
+    if year == 2020:
+        return 2020
+    else:
+        return ((year - 1) // 10) * 10 + 1
+
+
+def get_catalog_url(eclipse_type: str, year: int) -> str:
+    decade_start = get_catalog_decade(year)
+    return NASA_CATALOGS[eclipse_type][decade_start]
+
+
+def fetch_eclipse_catalog(eclipse_type: str, year: int) -> list[EclipseEvent]:
+    # descarca si parseaza catalogul decenal care contine anul cerut
+    # la eroare arunca NasaError (vezi nasa_errors.py), nu HTTPException
+    url = get_catalog_url(eclipse_type, year)
+
+    try:
+        with httpx.Client(timeout=20.0) as client:
+            response = client.get(url)
+            response.raise_for_status()
+
+    except httpx.HTTPStatusError as error:
+        raise NasaResponseError("NASA catalog returned an error",
+                                status_code=error.response.status_code) from error
+
+    except httpx.RequestError as error:
+        raise NasaUnavailableError("NASA catalog is currently unavailable") from error
+
+    try:
+        return [EclipseEvent(**event) for event in parse_nasa_eclipses(response.text, eclipse_type)]
+
+    except (KeyError, TypeError, ValueError) as error:
+        logger.exception("Could not normalize NASA eclipse catalog")
+        raise NasaDataError("NASA catalog returned invalid eclipse data") from error
+
+
+def synchronize_eclipse_catalog(db: Session, eclipse_type: str, year: int) -> None:
+    # descarca si salveaza catalogul decenal al anului cerut,
+    # doar daca nu a fost deja sincronizat
+    decade = get_catalog_decade(year)
+
+    if is_eclipse_catalog_synced(db, eclipse_type, decade):
+        return
+
+    events = fetch_eclipse_catalog(eclipse_type, year)
+
+    persist_eclipse_events(db, events)
+
+    mark_eclipse_catalog_synced(db, eclipse_type, decade)
