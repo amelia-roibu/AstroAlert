@@ -5,7 +5,7 @@ from app.models import Asteroid, AstronomicalEvent, NeoApproach
 from app.routers.neo import router
 
 
-def test_database_relationship():
+def demo_database_relationship():
     test_id = str(uuid4())
     with SessionLocal() as db:
         # cream un asteroid
@@ -46,4 +46,4 @@ def test_database_relationship():
                   f"Distanta: {approach.miss_distance_km} km")
 
 if __name__ == "__main__":
-    test_database_relationship()
+    demo_database_relationship()
