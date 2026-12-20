@@ -21,6 +21,12 @@ Platforma integrează următoarele categorii de evenimente astronomice:
 - **Explozii solare și ejecții coronale (CME)** *(planificat)*: fenomene solare preluate din NASA DONKI.
 - **Abonamente și notificări** *(planificat)*: utilizatorul autentificat își definește reguli de alertă și primește un email atunci când apare un eveniment care le respectă.
 
+**Limitări cunoscute ale sursei NeoWs** (verificate prin comparație cu JPL Close-Approach Data, decembrie 2026):
+
+- O cerere întoarce apropierile din `start_date` și din următoarele 7 zile, adică 8 zile în total. Datele acoperă anii 1900–2200, deci `start_date` este acceptat doar în acest interval.
+- NeoWs nu conține toate apropierile cunoscute. Pentru 1–8 decembrie 2026, JPL avea 43 de apropieri care lipseau din NeoWs, majoritatea ale unor asteroizi descoperiți recent.
+- NeoWs listează uneori același asteroid de două ori: o dată cu numărul definitiv și o dată doar cu desemnarea provizorie (de exemplu „662203 (2005 WR2)” și „(2005 WR2)”). Aplicația păstrează datele exact ca în sursă.
+
 ## 3. Arhitectura
 
 ### 3.1 Stadiul actual
