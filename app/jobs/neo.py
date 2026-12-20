@@ -2,9 +2,10 @@
 # acelasi cod va fi apelat si de functia Azure; nu depinde de routere
 
 import logging
-from datetime import UTC, date, datetime
+from datetime import date
 
 from app.core.config import NASA_API_KEY
+from app.core.dates import utc_today
 from app.database.connection import SessionLocal
 from app.services.ingestion_runs import SessionFactory, fail_run, finish_run, start_run
 from app.services.nasa import fetch_neo_feed
@@ -15,11 +16,6 @@ logger = logging.getLogger(__name__)
 # numele sursei din registry (app/jobs/registry.py); apare in ingestion_runs.source,
 # ca o cerere de rulare (requested) sa poata fi potrivita cu jobul ei
 SOURCE = "neo"
-
-
-def utc_today() -> date:
-    # NASA lucreaza pe zile UTC
-    return datetime.now(UTC).date()
 
 
 def run(session_factory: SessionFactory = SessionLocal,

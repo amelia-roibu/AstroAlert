@@ -1,3 +1,5 @@
+# GET /api/neo citeste doar din baza de date; o populam ca jobul de import
+
 from datetime import date, datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
@@ -5,21 +7,32 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from app.main import app
 from app.database.connection import Base, get_db
-from app.models import Asteroid, AstronomicalEvent, NeoApproach
-import app.routers.neo as neo_router
-import app.services.nasa as nasa_service
+from app.schemas.neo import NeoEvent
+from app.services.persistence import persist_neo_events
+import app.core.dates as dates
+
+
+def neo(asteroid_id, day, name="Asteroid Alpha", hazardous=True, diameter=0.7,
+        distance=5_000_000, velocity=30_000):
+    return NeoEvent(id=asteroid_id,
+                    external_id=f"{asteroid_id}:{day.isoformat()}",
+                    name=name,
+                    event_date=day,
+                    source="NASA NeoWs",
+                    close_approach_date=day,
+                    is_potentially_hazardous=hazardous,
+                    estimated_diameter_km=diameter,
+                    miss_distance_km=distance,
+                    relative_velocity_km_h=velocity,
+                    orbiting_body="Earth")
+
 
 @pytest.fixture
-def api_test_environment(tmp_path, monkeypatch):
+def api_test_environment(tmp_path):
     # baza de date temporara, izolata de baza reala
-    database_file = tmp_path / "test_api.db"
-    test_engine = create_engine(f"sqlite:///{database_file}")
-
+    test_engine = create_engine(f"sqlite:///{tmp_path / 'test_api.db'}")
     Base.metadata.create_all(bind=test_engine)
-
-    TestingSessionLocal = sessionmaker(bind=test_engine,
-                                        autoflush=False,
-                                        autocommit=False,)
+    TestingSessionLocal = sessionmaker(bind=test_engine, autoflush=False, autocommit=False,)
 
     def override_get_db():
         db = TestingSessionLocal()
@@ -30,141 +43,121 @@ def api_test_environment(tmp_path, monkeypatch):
 
     app.dependency_overrides[get_db] = override_get_db
 
-    # simulam existenta cheii API
-    monkeypatch.setattr(neo_router, "NASA_API_KEY", "test-api-key")
-
-    # raspuns NASA simulat
-    nasa_data = {
-        "near_earth_objects": {
-            "2026-11-10": [
-                {
-                    "id": "12345",
-                    "name": "Asteroid Alpha",
-                    "is_potentially_hazardous_asteroid": True,
-                    "estimated_diameter": {
-                        "kilometers": {
-                            "estimated_diameter_min": 0.3,
-                            "estimated_diameter_max": 0.7,
-                        }
-                    },
-                    "close_approach_data": [
-                        {
-                            "epoch_date_close_approach": 1794564000000,
-                            "close_approach_date": "2026-11-10",
-                            "miss_distance": {
-                                "kilometers": "5000000"
-                            },
-                            "relative_velocity": {
-                                "kilometers_per_hour": "30000"
-                            },
-                            "orbiting_body": "Earth",
-                        }
-                    ],
-                }
-            ]
-        }
-    }
-
-    class FakeResponse:
-        def raise_for_status(self):
-            pass
-
-        def json(self):
-            return nasa_data
-
-    class FakeClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            pass
-
-        def get(self, *args, **kwargs):
-            return FakeResponse()
-
-    # inlocuim clientul HTTP real cu cel simulat
-    monkeypatch.setattr(nasa_service.httpx, "Client", FakeClient)
-
-    client = TestClient(app)
-
-    yield client, TestingSessionLocal
+    yield TestClient(app), TestingSessionLocal
 
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=test_engine)
     test_engine.dispose()
 
-def test_get_neo_endpoint_and_persist_data(api_test_environment):
-    client, TestingSessionLocal = api_test_environment
+
+def seed(session_factory, *events):
+    with session_factory() as db:
+        persist_neo_events(db, list(events))
+
+
+def test_get_neo_returns_stored_events(api_test_environment):
+    client, session_factory = api_test_environment
+    seed(session_factory, neo("12345", date(2026, 11, 10)))
 
     response = client.get("/api/neo?start_date=2026-11-10")
 
-    # verificam răspunsul HTTP
     assert response.status_code == 200
-
     data = response.json()
-
     assert data["start_date"] == "2026-11-10"
+    assert data["end_date"] == "2026-11-17"
     assert data["total_events"] == 1
     assert data["matched_events"] == 1
-    assert len(data["events"]) == 1
+    assert data["events"][0] == {"id": "12345",
+                                 "external_id": "12345:2026-11-10",
+                                 "name": "Asteroid Alpha",
+                                 "event_date": "2026-11-10",
+                                 "source": "NASA NeoWs",
+                                 "close_approach_date": "2026-11-10",
+                                 "is_potentially_hazardous": True,
+                                 "estimated_diameter_km": 0.7,
+                                 "miss_distance_km": 5_000_000,
+                                 "relative_velocity_km_h": 30_000,
+                                 "orbiting_body": "Earth"}
 
-    assert data["events"][0]["name"] == "Asteroid Alpha"
-    assert data["events"][0]["is_potentially_hazardous"] is True
 
-    # verificam daca datele au ajuns in baza de date
-    db = TestingSessionLocal()
+def test_window_is_inclusive_and_ordered(api_test_environment):
+    client, session_factory = api_test_environment
+    seed(session_factory,
+         neo("1", date(2026, 11, 9), name="Before"),
+         neo("2", date(2026, 11, 10), name="First day"),
+         neo("3", date(2026, 11, 17), name="Last day"),
+         neo("4", date(2026, 11, 18), name="After"),
+         neo("5", date(2026, 11, 10), name="Another first day"))
 
-    try:
-        assert db.query(Asteroid).count() == 1
-        assert db.query(AstronomicalEvent).count() == 1
-        assert db.query(NeoApproach).count() == 1
-    finally:
-        db.close()
+    data = client.get("/api/neo?start_date=2026-11-10&end_date=2026-11-17").json()
 
-def test_get_neo_endpoint_when_nasa_is_unavailable(api_test_environment, monkeypatch):
-    client, TestingSessionLocal = api_test_environment
+    assert [event["name"] for event in data["events"]] == ["Another first day", "First day", "Last day"]
+    assert data["total_events"] == 3
 
-    # simulam o problema de retea: NASA nu poate fi contactat
-    class UnreachableClient:
-        def __init__(self, *args, **kwargs):
-            pass
 
-        def __enter__(self):
-            return self
+def test_default_end_date_is_start_date_plus_seven_days(api_test_environment):
+    client, session_factory = api_test_environment
+    seed(session_factory,
+         neo("1", date(2026, 11, 17), name="Day 8"),
+         neo("2", date(2026, 11, 18), name="Day 9"))
 
-        def __exit__(self, *args):
-            pass
+    data = client.get("/api/neo?start_date=2026-11-10").json()
 
-        def get(self, *args, **kwargs):
-            raise nasa_service.httpx.ConnectError("connection refused")
+    assert data["end_date"] == "2026-11-17"
+    assert [event["name"] for event in data["events"]] == ["Day 8"]
 
-    monkeypatch.setattr(nasa_service.httpx, "Client", UnreachableClient)
 
-    response = client.get("/api/neo?start_date=2026-11-10")
+def test_end_date_before_start_date_is_rejected(api_test_environment):
+    client, _ = api_test_environment
 
-    assert response.status_code == 503
-    assert response.json() == {"detail": "NASA API is currently unavailable"}
+    response = client.get("/api/neo?start_date=2026-11-10&end_date=2026-11-09")
 
-    # nu trebuie salvat nimic in baza de date
-    db = TestingSessionLocal()
+    assert response.status_code == 422
 
-    try:
-        assert db.query(AstronomicalEvent).count() == 0
-    finally:
-        db.close()
+
+def test_single_day_window_is_allowed(api_test_environment):
+    client, session_factory = api_test_environment
+    seed(session_factory, neo("1", date(2026, 11, 10)), neo("2", date(2026, 11, 11), name="Next day"))
+
+    data = client.get("/api/neo?start_date=2026-11-10&end_date=2026-11-10").json()
+
+    assert data["total_events"] == 1
 
 
 def test_matched_events_counts_only_filtered_events(api_test_environment):
-    client, _ = api_test_environment
+    client, session_factory = api_test_environment
+    seed(session_factory,
+         neo("1", date(2026, 11, 10), distance=500),
+         neo("2", date(2026, 11, 10), name="Far", distance=5_000_000))
 
-    # apropierea simulata este la 5.000.000 km, deci filtrul o exclude
     data = client.get("/api/neo?start_date=2026-11-10&max_distance_km=1000").json()
 
-    assert data["total_events"] == 1
-    assert data["matched_events"] == 0
+    assert data["total_events"] == 2
+    assert data["matched_events"] == 1
+    assert [event["name"] for event in data["events"]] == ["Asteroid Alpha"]
+
+
+def test_filters_by_hazard_diameter_and_velocity(api_test_environment):
+    client, session_factory = api_test_environment
+    seed(session_factory,
+         neo("1", date(2026, 11, 10), name="Big fast hazardous", hazardous=True, diameter=2.0, velocity=60_000),
+         neo("2", date(2026, 11, 10), name="Small slow", hazardous=False, diameter=0.1, velocity=10_000))
+
+    def names(query):
+        data = client.get(f"/api/neo?start_date=2026-11-10&{query}").json()
+        return [event["name"] for event in data["events"]]
+
+    assert names("hazardous_only=true") == ["Big fast hazardous"]
+    assert names("min_diameter_km=1") == ["Big fast hazardous"]
+    assert names("min_velocity_km_h=50000") == ["Big fast hazardous"]
+
+
+def test_empty_window_returns_an_empty_list(api_test_environment):
+    client, _ = api_test_environment
+
+    data = client.get("/api/neo?start_date=2026-11-10").json()
+
+    assert data["total_events"] == 0
     assert data["events"] == []
 
 
@@ -172,97 +165,47 @@ def test_default_start_date_is_the_current_utc_date(api_test_environment, monkey
     client, _ = api_test_environment
 
     # 30 iunie 2030, 23:30 UTC = 1 iulie, 02:30 ora Romaniei;
-    # NASA lucreaza pe zile UTC, deci ziua implicita trebuie sa fie 30 iunie;
-    # data e departe de ziua rularii, ca testul sa nu treaca din coincidenta
+    # ziua implicita trebuie sa fie 30 iunie (UTC); data e departe de ziua
+    # rularii, ca testul sa nu treaca din coincidenta
     class FixedClock(datetime):
         @classmethod
         def now(cls, tz=None):
             return datetime(2030, 6, 30, 23, 30, tzinfo=timezone.utc).astimezone(tz)
 
-    monkeypatch.setattr(neo_router, "datetime", FixedClock)
+    monkeypatch.setattr(dates, "datetime", FixedClock)
 
-    requested_params = []
+    data = client.get("/api/neo").json()
 
-    class RecordingClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            pass
-
-        def get(self, url, params=None, **kwargs):
-            requested_params.append(params)
-            return nasa_service.httpx.Response(200, json={"near_earth_objects": {}},
-                                               request=nasa_service.httpx.Request("GET", url))
-
-    monkeypatch.setattr(nasa_service.httpx, "Client", RecordingClient)
-
-    response = client.get("/api/neo")
-
-    assert response.status_code == 200
-    assert response.json()["start_date"] == "2030-06-30"
-    assert requested_params[0]["start_date"] == "2030-06-30"
+    assert data["start_date"] == "2030-06-30"
+    assert data["end_date"] == "2030-07-07"
 
 
 def test_database_error_returns_500_without_internal_details(api_test_environment, caplog):
-    client, TestingSessionLocal = api_test_environment
+    client, session_factory = api_test_environment
     # eroare reala de baza de date: tabelele nu mai exista
-    Base.metadata.drop_all(bind=TestingSessionLocal.kw["bind"])
+    Base.metadata.drop_all(bind=session_factory.kw["bind"])
 
     response = client.get("/api/neo?start_date=2026-11-10")
 
     assert response.status_code == 500
-    assert response.json() == {"detail": "Could not save astronomical events"}
+    assert response.json() == {"detail": "Could not retrieve astronomical events"}
     # detaliile tehnice ajung doar in log, nu si la client
     assert "no such table" not in response.text
-    assert "Database error while persisting NEO events" in caplog.text
+    assert "Database error while retrieving NEO events" in caplog.text
 
 
-def test_missing_api_key_returns_500(api_test_environment, monkeypatch):
+@pytest.mark.parametrize("param, value", [("start_date", "1899-12-31"), ("start_date", "2201-01-01"),
+                                          ("end_date", "1899-12-31"), ("end_date", "2201-01-01")])
+def test_dates_outside_the_supported_range_are_rejected(api_test_environment, param, value):
     client, _ = api_test_environment
-    monkeypatch.setattr(neo_router, "NASA_API_KEY", None)
 
-    response = client.get("/api/neo?start_date=2026-11-10")
-
-    assert response.status_code == 500
-    assert response.json() == {"detail": "NASA API key is not configured"}
-
-
-# clientul HTTP real, retinut inainte ca fixture-ul sa-l inlocuiasca
-REAL_HTTPX_CLIENT = nasa_service.httpx.Client
-
-
-@pytest.mark.parametrize("nasa_status", [400, 429, 500])
-def test_nasa_error_status_returns_502(api_test_environment, monkeypatch, nasa_status):
-    client, _ = api_test_environment
-    transport = nasa_service.httpx.MockTransport(lambda request: nasa_service.httpx.Response(nasa_status))
-    monkeypatch.setattr(nasa_service.httpx, "Client", lambda **kwargs: REAL_HTTPX_CLIENT(transport=transport, **kwargs))
-
-    response = client.get("/api/neo?start_date=2026-11-10")
-
-    assert response.status_code == 502
-    assert response.json() == {"detail": "NASA API returned an error"}
-
-
-@pytest.mark.parametrize("start_date", ["1899-12-31", "2201-01-01"])
-def test_start_date_outside_the_nasa_data_range_is_rejected(api_test_environment, monkeypatch, start_date):
-    client, _ = api_test_environment
-    requests = []
-    monkeypatch.setattr(nasa_service.httpx, "Client", lambda *args, **kwargs: requests.append(1))
-
-    response = client.get(f"/api/neo?start_date={start_date}")
+    response = client.get(f"/api/neo?start_date=2026-11-10&{param}={value}")
 
     assert response.status_code == 422
-    assert response.json()["detail"][0]["loc"] == ["query", "start_date"]
-    # o cerere invalida nu ajunge la NASA
-    assert requests == []
 
 
 @pytest.mark.parametrize("start_date", ["1900-01-01", "2200-12-31"])
-def test_start_date_at_the_limits_of_the_nasa_data_range_is_accepted(api_test_environment, start_date):
+def test_start_date_at_the_limits_of_the_supported_range_is_accepted(api_test_environment, start_date):
     client, _ = api_test_environment
 
     response = client.get(f"/api/neo?start_date={start_date}")

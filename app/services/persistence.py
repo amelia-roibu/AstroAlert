@@ -2,7 +2,7 @@
 # despre cererile HTTP sau endpoint-uri
 
 from dataclasses import dataclass
-from datetime import time, datetime
+from datetime import date, time, datetime, timedelta
 from typing import Callable, TypeVar
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -332,6 +332,32 @@ def get_meteor_shower_events_from_db(db: Session, year: int) -> list[MeteorShowe
                               velocity_km_s=detail.velocity_km_s,
                               dataset_edition=detail.dataset_edition)
             for event, detail in results]
+
+
+def get_neo_events_from_db(db: Session, start_date: date, end_date: date) -> list[NeoEvent]:
+    # apropierile NEO cu data in [start_date, end_date], ambele inclusive
+    results = (db.query(AstronomicalEvent, NeoApproach, Asteroid)
+               .join(NeoApproach, AstronomicalEvent.id == NeoApproach.event_id)
+               .join(Asteroid, NeoApproach.asteroid_id == Asteroid.id)
+               .filter(AstronomicalEvent.event_type == "NEO",
+                       AstronomicalEvent.start_date >= datetime.combine(start_date, time.min),
+                       AstronomicalEvent.start_date < datetime.combine(end_date + timedelta(days=1), time.min))
+               .order_by(AstronomicalEvent.start_date, AstronomicalEvent.name)
+               .all())
+
+    # aceleasi campuri ca in normalize_neo_feed (data apropierii = data evenimentului)
+    return [NeoEvent(id=asteroid.nasa_id,
+                     external_id=event.external_id,
+                     name=event.name,
+                     event_date=event.start_date.date(),
+                     source=event.source,
+                     close_approach_date=event.start_date.date(),
+                     is_potentially_hazardous=asteroid.is_potentially_hazardous,
+                     estimated_diameter_km=asteroid.diameter_km,
+                     miss_distance_km=approach.miss_distance_km,
+                     relative_velocity_km_h=approach.relative_velocity_km_h,
+                     orbiting_body=approach.orbiting_body)
+            for event, approach, asteroid in results]
 
 
 def get_eclipse_events_from_db(db: Session, eclipse_type: str, year: int) -> list[EclipseEvent]:
