@@ -17,7 +17,7 @@ Platforma integrează următoarele categorii de evenimente astronomice:
 
 - **Near-Earth Objects (NEO)** *(implementat)*: asteroizii care se apropie de Pământ, cu distanța, viteza, dimensiunea și potențialul periculos (sursa: NASA NeoWs API).
 - **Eclipse solare și lunare** *(implementat)*: evenimentele din cataloagele NASA, cu tipul eclipsei, magnitudinea, seria Saros, durata și regiunile de vizibilitate.
-- **Ploi de meteoriți** *(planificat)*: cele nouă ploi principale din calendarul IMO (International Meteor Organization), cu perioada de activitate, maximul nominal prezis și rata orară (ZHR).
+- **Ploi de meteoriți** *(implementat)*: cele nouă ploi principale din calendarul IMO (International Meteor Organization), cu perioada de activitate, maximul nominal prezis și rata orară (ZHR) (sursa: set de date fix în `app/data/meteor_showers.json`).
 - **Explozii solare și ejecții coronale (CME)** *(planificat)*: fenomene solare preluate din NASA DONKI.
 - **Abonamente și notificări** *(planificat)*: utilizatorul autentificat își definește reguli de alertă. Primește un email când apare un eveniment nou care le respectă (NEO, DONKI) sau o reamintire cu câteva zile înaintea unui eveniment previzibil (eclipse, ploi de meteoriți).
 
@@ -242,7 +242,7 @@ Rolurile sunt definite ca *App Roles* în Entra și ajung în token în claim-ul
 | Acțiune | Anonim | `User` | `Admin` | Identități de serviciu |
 |---|:-:|:-:|:-:|:-:|
 | `GET /health`, documentația API | ✅ | ✅ | ✅ | – |
-| Citire evenimente (`GET /api/neo`, `/api/eclipses/...`) | ✅ *(rate limited)* | ✅ | ✅ | – |
+| Citire evenimente (`GET /api/neo`, `/api/eclipses/...`, `/api/meteor-showers`) | ✅ *(rate limited)* | ✅ | ✅ | – |
 | Creare / citire / modificare / ștergere abonamente **proprii** (`/api/subscriptions`) | ❌ | ✅ | ✅ | – |
 | Abonamentele **altor** utilizatori | ❌ | ❌ | ✅ citire | – |
 | Istoricul propriilor notificări (`GET /api/me/notifications`) | ❌ | ✅ | ✅ | – |
