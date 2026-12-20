@@ -2,6 +2,7 @@
 
 from app.schemas.neo import NeoEvent
 from app.schemas.eclipse import EclipseEvent
+from app.schemas.meteor_shower import MeteorShowerEvent
 
 def filter_neo_events(events: list[NeoEvent],
                       hazardous_only: bool = False,
@@ -47,5 +48,14 @@ def filter_eclipse_events(events: list[EclipseEvent],
 
     if visibility_region is not None:
         filtered_events = [event for event in filtered_events if event.visibility_regions is not None and visibility_region.lower() in event.visibility_regions.lower()]
+
+    return filtered_events
+
+def filter_meteor_shower_events(events: list[MeteorShowerEvent],
+                                min_zhr: int | None = None) -> list[MeteorShowerEvent]:
+    filtered_events = events.copy()
+
+    if min_zhr is not None:
+        filtered_events = [event for event in filtered_events if event.zhr >= min_zhr]
 
     return filtered_events

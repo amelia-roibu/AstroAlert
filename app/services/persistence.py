@@ -6,9 +6,10 @@ from datetime import time, datetime
 from typing import Callable, TypeVar
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from app.models import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, EclipseSync,)
+from app.models import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, EclipseSync, MeteorShowerDetail,)
 from app.schemas.neo import NeoEvent
 from app.schemas.eclipse import EclipseEvent
+from app.schemas.meteor_shower import MeteorShowerEvent
 
 T = TypeVar("T")
 
@@ -223,6 +224,114 @@ def _persist_eclipse_events_once(db: Session, events: list[EclipseEvent]) -> Sav
     except Exception:
         db.rollback()
         raise
+
+
+def persist_meteor_shower_events(db: Session, events: list[MeteorShowerEvent]) -> SaveResult:
+    return retry_on_conflict(db, lambda: _persist_meteor_shower_events_once(db, events))
+
+def _persist_meteor_shower_events_once(db: Session, events: list[MeteorShowerEvent]) -> SaveResult:
+    # salveaza sau actualizeaza ploile de meteoriti intr-o singura tranzactie
+    # si returneaza cate evenimente noi / modificate au fost
+    if not events:
+        return SaveResult()
+
+    try:
+        new_event_ids: list[int] = []
+        updated = 0
+
+        for shower in events:
+            astronomical_event = (db.query(AstronomicalEvent)
+                                    .filter_by(source=shower.source,
+                                               external_id=shower.id)
+                                    .first())
+            is_new = astronomical_event is None
+            changed = False
+            start_date = datetime.combine(shower.event_date, time.min)
+
+            if is_new:
+                astronomical_event = AstronomicalEvent(event_type="METEOR_SHOWER",
+                                                        external_id=shower.id,
+                                                        name=shower.name,
+                                                        source=shower.source,
+                                                        start_date=start_date,
+                                                        end_date=None,)
+                db.add(astronomical_event)
+
+            else:
+                changed = _apply(astronomical_event,
+                                 event_type="METEOR_SHOWER",
+                                 name=shower.name,
+                                 start_date=start_date,
+                                 end_date=None)
+
+            db.flush()
+
+            detail_values = dict(shower_code=shower.shower_code,
+                                 iau_number=shower.iau_number,
+                                 peak_at=shower.peak_at,
+                                 peak_solar_longitude_deg=shower.peak_solar_longitude_deg,
+                                 activity_start=shower.activity_start,
+                                 activity_end=shower.activity_end,
+                                 zhr=shower.zhr,
+                                 radiant_ra_deg=shower.radiant_ra_deg,
+                                 radiant_dec_deg=shower.radiant_dec_deg,
+                                 velocity_km_s=shower.velocity_km_s,
+                                 dataset_edition=shower.dataset_edition)
+
+            detail = (db.query(MeteorShowerDetail)
+                        .filter_by(event_id=astronomical_event.id)
+                        .first())
+
+            if detail is None:
+                db.add(MeteorShowerDetail(event_id=astronomical_event.id, **detail_values))
+                changed = True
+
+            else:
+                changed |= _apply(detail, **detail_values)
+
+            db.flush()
+
+            if is_new:
+                new_event_ids.append(astronomical_event.id)
+            elif changed:
+                updated += 1
+
+        db.commit()
+        return SaveResult(inserted=len(new_event_ids),
+                          updated=updated,
+                          new_event_ids=tuple(new_event_ids))
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+def get_meteor_shower_events_from_db(db: Session, year: int) -> list[MeteorShowerEvent]:
+    results = (db.query(AstronomicalEvent, MeteorShowerDetail)
+                .join(MeteorShowerDetail,
+                      AstronomicalEvent.id == MeteorShowerDetail.event_id)
+                .filter(AstronomicalEvent.event_type == "METEOR_SHOWER",
+                        AstronomicalEvent.start_date >= datetime(year, 1, 1),
+                        AstronomicalEvent.start_date < datetime(year + 1, 1, 1))
+                .order_by(MeteorShowerDetail.peak_at)
+                .all())
+
+    return [MeteorShowerEvent(id=event.external_id,
+                              name=event.name,
+                              event_date=event.start_date.date(),
+                              source=event.source,
+                              shower_code=detail.shower_code,
+                              iau_number=detail.iau_number,
+                              peak_at=detail.peak_at,
+                              peak_solar_longitude_deg=detail.peak_solar_longitude_deg,
+                              activity_start=detail.activity_start,
+                              activity_end=detail.activity_end,
+                              zhr=detail.zhr,
+                              radiant_ra_deg=detail.radiant_ra_deg,
+                              radiant_dec_deg=detail.radiant_dec_deg,
+                              velocity_km_s=detail.velocity_km_s,
+                              dataset_edition=detail.dataset_edition)
+            for event, detail in results]
 
 
 def is_eclipse_catalog_synced(db: Session, eclipse_type: str, catalog_decade: int) -> bool:

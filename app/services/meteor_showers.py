@@ -5,9 +5,11 @@ from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict
 
+from app.schemas.meteor_shower import MeteorShowerEvent
 from app.core.years import FIRST_SUPPORTED_YEAR, LAST_SUPPORTED_YEAR
 from app.services.meteor_dataset import DatasetError, MeteorShower, parse_month_day
 
+METEOR_SHOWER_SOURCE = "IMO Meteor Shower Calendar"
 _J2000 = datetime(2000, 1, 1, 12)
 _SEARCH_DAYS = 5
 
@@ -111,3 +113,23 @@ def generate_occurrences(
         for year in range(first_year, last_year + 1)
     ]
     return sorted(occurrences, key=lambda o: o.peak_at)
+
+
+def to_meteor_shower_event(occurrence: MeteorShowerOccurrence, edition: str) -> MeteorShowerEvent:
+    return MeteorShowerEvent(
+        id=f"IMO-{occurrence.code}-{occurrence.year}",
+        name=f"{occurrence.name} {occurrence.year}",
+        event_date=occurrence.peak_at.date(),
+        source=METEOR_SHOWER_SOURCE,
+        shower_code=occurrence.code,
+        iau_number=occurrence.iau_number,
+        peak_at=occurrence.peak_at,
+        peak_solar_longitude_deg=float(occurrence.solar_longitude),
+        activity_start=occurrence.activity_start,
+        activity_end=occurrence.activity_end,
+        zhr=occurrence.zhr,
+        radiant_ra_deg=occurrence.radiant_ra_deg,
+        radiant_dec_deg=occurrence.radiant_dec_deg,
+        velocity_km_s=occurrence.velocity_km_s,
+        dataset_edition=edition,
+    )

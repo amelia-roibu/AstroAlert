@@ -1,6 +1,6 @@
-from datetime import datetime, time
+from datetime import date, datetime, time
 
-from sqlalchemy import (Boolean, DateTime, Float, ForeignKey, Integer, String, Time, UniqueConstraint, func,)
+from sqlalchemy import (Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Time, UniqueConstraint, func,)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database.connection import Base
 
@@ -34,6 +34,7 @@ class AstronomicalEvent(Base):
     neo_approach: Mapped["NeoApproach | None"] = relationship(back_populates="event", uselist=False,)
 
     eclipse_detail: Mapped["EclipseDetail | None"] = relationship(back_populates="event", uselist=False,)
+    meteor_shower_detail: Mapped["MeteorShowerDetail | None"] = relationship(back_populates="event", uselist=False,)
 
     __table_args__ = (UniqueConstraint("source", "external_id", name="uq_event_source_external_id"),)
 
@@ -72,6 +73,26 @@ class EclipseDetail(Base):
     visibility_regions: Mapped[str | None] = mapped_column(String(500),nullable=True,)
 
     event: Mapped["AstronomicalEvent"] = relationship(back_populates="eclipse_detail",)
+
+class MeteorShowerDetail(Base):
+    __tablename__ = "meteor_shower_details"
+
+    event_id: Mapped[int] = mapped_column(ForeignKey("astronomical_events.id"), primary_key=True,)
+
+    shower_code: Mapped[str] = mapped_column(String(3))
+    iau_number: Mapped[int] = mapped_column(Integer)
+    # momentul maximului, UTC naiv
+    peak_at: Mapped[datetime] = mapped_column(DateTime)
+    peak_solar_longitude_deg: Mapped[float] = mapped_column(Float)
+    activity_start: Mapped[date] = mapped_column(Date)
+    activity_end: Mapped[date] = mapped_column(Date)
+    zhr: Mapped[int] = mapped_column(Integer)
+    radiant_ra_deg: Mapped[float] = mapped_column(Float)
+    radiant_dec_deg: Mapped[float] = mapped_column(Float)
+    velocity_km_s: Mapped[float] = mapped_column(Float)
+    dataset_edition: Mapped[str] = mapped_column(String(20))
+
+    event: Mapped["AstronomicalEvent"] = relationship(back_populates="meteor_shower_detail",)
 
 class EclipseSync(Base):
     __tablename__ = "eclipse_syncs"
