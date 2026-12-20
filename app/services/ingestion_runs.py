@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.database.connection import SessionLocal
 from app.models import IngestionRun
 from app.models.ingestion import ERROR_MESSAGE_LENGTH
+from app.services.meteor_dataset import DatasetError
 from app.services.nasa_errors import (NasaConfigurationError, NasaDataError, NasaResponseError,
                                       NasaUnavailableError,)
 from app.services.persistence import SaveResult
@@ -41,7 +42,7 @@ def classify_error(error: BaseException) -> ErrorType:
         return "nasa_unavailable"
     if isinstance(error, NasaConfigurationError):
         return "configuration_error"
-    if isinstance(error, NasaDataError):
+    if isinstance(error, (NasaDataError, DatasetError)):
         return "parse_error"
     if isinstance(error, SQLAlchemyError):
         return "db_error"

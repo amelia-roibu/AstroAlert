@@ -12,6 +12,7 @@ from app.models import AstronomicalEvent, IngestionRun
 from app.models.ingestion import ERROR_MESSAGE_LENGTH
 from app.schemas.neo import NeoEvent
 from app.services.ingestion_runs import classify_error, fail_run, finish_run, start_run
+from app.services.meteor_dataset import DatasetError
 from app.services.nasa_errors import (NasaConfigurationError, NasaDataError, NasaError,
                                       NasaResponseError, NasaUnavailableError,)
 from app.services.persistence import SaveResult, persist_neo_events
@@ -63,6 +64,7 @@ def test_finish_run_stores_the_counts(session_factory):
     (NasaResponseError("forbidden", 403), "configuration_error"),
     (NasaResponseError("unauthorized", 401), "configuration_error"),
     (NasaDataError("bad json"), "parse_error"),
+    (DatasetError("bad dataset"), "parse_error"),
     (OperationalError("INSERT", {}, Exception("locked")), "db_error"),
     (RuntimeError("boom"), "unexpected_error"),
     (NasaResponseError("not found", 404), "unexpected_error"),
