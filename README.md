@@ -17,9 +17,9 @@ Platforma integrează următoarele categorii de evenimente astronomice:
 
 - **Near-Earth Objects (NEO)** *(implementat)*: asteroizii care se apropie de Pământ, cu distanța, viteza, dimensiunea și potențialul periculos (sursa: NASA NeoWs API).
 - **Eclipse solare și lunare** *(implementat)*: evenimentele din cataloagele NASA, cu tipul eclipsei, magnitudinea, seria Saros, durata și regiunile de vizibilitate.
-- **Ploi de meteoriți** *(planificat)*: principalele fenomene de tip meteor shower.
+- **Ploi de meteoriți** *(planificat)*: cele nouă ploi principale din calendarul IMO (International Meteor Organization), cu perioada de activitate, maximul nominal prezis și rata orară (ZHR).
 - **Explozii solare și ejecții coronale (CME)** *(planificat)*: fenomene solare preluate din NASA DONKI.
-- **Abonamente și notificări** *(planificat)*: utilizatorul autentificat își definește reguli de alertă și primește un email atunci când apare un eveniment care le respectă.
+- **Abonamente și notificări** *(planificat)*: utilizatorul autentificat își definește reguli de alertă. Primește un email când apare un eveniment nou care le respectă (NEO, DONKI) sau o reamintire cu câteva zile înaintea unui eveniment previzibil (eclipse, ploi de meteoriți).
 
 **Limitări cunoscute ale sursei NeoWs** (verificate prin comparație cu JPL Close-Approach Data, decembrie 2026):
 
@@ -58,7 +58,8 @@ flowchart LR
             api["Azure App Service<br/>FastAPI – AstroAlert API"]
             ingest["Azure Functions<br/>Ingestion (Timer trigger)"]
             notify["Azure Functions<br/>Notifier (Service Bus trigger)"]
-            sql[("Azure SQL Database<br/>(Private Endpoint)")]
+            sql[("Azure SQL Database<br/>(Private Endpoint)<br/>evenimente + outbox")]
+            outboxproc["Procesarea outbox<br/>(mecanism stabilit în M6)"]
         end
 
         bus{{"Azure Service Bus<br/>topic: new-events<br/>+ dead-letter queue"}}
@@ -73,8 +74,9 @@ flowchart LR
     api -- "citire evenimente,<br/>CRUD abonamente" --> sql
 
     ingest -- "fetch periodic" --> nasa
-    ingest -- "upsert evenimente,<br/>ingestion_runs" --> sql
-    ingest -- "event_id pentru<br/>evenimentele noi" --> bus
+    ingest -- "upsert evenimente + rânduri outbox<br/>(aceeași tranzacție), ingestion_runs" --> sql
+    sql -- "rânduri outbox,<br/>după commit" --> outboxproc
+    outboxproc -- "event_id pentru<br/>evenimentele noi" --> bus
     bus --> notify
     notify -- "abonamente potrivite,<br/>istoric notificări" --> sql
     notify -- "trimite email" --> acs
@@ -87,8 +89,9 @@ flowchart LR
 | Componentă | Serviciu Azure | Responsabilitate |
 |---|---|---|
 | API | **Azure App Service** (Linux, Python) | Expune endpoint-urile REST, validează token-urile și aplică regulile de autorizare. Doar citește evenimentele și nu mai apelează direct NASA. |
-| Import date | **Azure Functions**, Timer trigger | Câte o funcție pe sursă de date. Preia, normalizează și salvează evenimentele, apoi publică evenimentele noi pe Service Bus. Refolosește serviciile existente din `app/services/`. |
-| Mesagerie | **Azure Service Bus** (topic `new-events`) | Decuplează importul de notificare. Mesajele care eșuează repetat ajung în dead-letter queue, nu se pierd. |
+| Interfață web | **Azure Static Web Apps** | Interfața web minimală (`web/`, React + Vite + TypeScript), în engleză. |
+| Import date | **Azure Functions**, Timer trigger | Câte o funcție pe sursă de date. Preia, normalizează și salvează evenimentele. Pentru evenimentele noi scrie rânduri în tabela `outbox`, în aceeași tranzacție. Nu publică direct pe Service Bus. Refolosește serviciile existente din `app/services/`. |
+| Mesagerie | **Azure Service Bus** (topic `new-events`) | Primește mesajele obținute din `outbox` după commit și decuplează importul de notificare. Mecanismul care procesează `outbox` și publică mesajele se stabilește în etapa Azure (M6). Mesajele care eșuează repetat ajung în dead-letter queue, nu se pierd. |
 | Notificări | **Azure Functions**, Service Bus trigger | Găsește abonamentele care se potrivesc evenimentului și trimite emailurile. |
 | Email | **Azure Communication Services – Email** | Livrarea efectivă a notificărilor. |
 | Date | **Azure SQL Database** | Evenimente, utilizatori, abonamente, istoric de notificări și de rulări ale importului. Accesibilă doar din VNet, prin Private Endpoint. |
@@ -103,6 +106,38 @@ Tabele noi față de modelul actual:
 - `subscriptions`: regulile de alertă: `user_id`, `event_type`, criterii (`hazardous_only`, `max_distance_km`, `min_diameter_km`, `eclipse_subtype`, `visibility_region` …) și `is_active`.
 - `notifications`: istoricul trimiterilor: `subscription_id`, `event_id`, `status`, `sent_at`. Are constrângerea `UNIQUE(subscription_id, event_id)`, ca să nu se trimită aceeași alertă de două ori.
 - `ingestion_runs`: o înregistrare pentru fiecare rulare a importului (vezi secțiunea 6).
+- `outbox`: mesajele pentru evenimentele noi (`event_id`, `event_type`, `created_at`, `processed_at`), scrise în aceeași tranzacție cu evenimentul.
+- `meteor_shower_details`: detaliile ploilor de meteoriți (1:1 cu `astronomical_events`).
+
+### 3.3 Decizii pentru etapa locală
+
+- **Fiecare serviciu Azure stă în spatele unei interfețe mici, cu o implementare locală**, înlocuită de cea Azure în etapa finală:
+
+  | Azure | Implementare locală |
+  |---|---|
+  | Functions (Timer trigger) | joburi `python -m app.jobs ingest <sursă>`, programate de un worker local (`python -m app.worker`, APScheduler) |
+  | Service Bus | tabela `outbox`, citită de notifier |
+  | Communication Services Email | emailuri scrise ca fișiere `.eml` într-un folder configurabil |
+  | Entra External ID | un furnizor de identitate de dezvoltare, care emite token-uri JWT locale |
+  | Key Vault | fișierul `.env` |
+
+- **Outbox tranzacțional.** Un eveniment nou și mesajul lui se scriu în aceeași tranzacție, deci un eveniment nu poate fi salvat fără mesajul de notificare. Service Bus este doar mijlocul de transport.
+- **Data canonică a evenimentului.** `astronomical_events.start_date` este data după care se filtrează, se sortează și se trimit reamintirile: data apropierii (NEO), data eclipsei sau data maximului (ploi de meteoriți).
+- **Două tipuri de notificări:**
+  - la apariție, pentru NEO și DONKI: doar aceste tipuri primesc rânduri în `outbox`;
+  - reamintire cu N zile înainte de data canonică (implicit 7), pentru eclipse și ploi de meteoriți, care sunt cunoscute cu ani înainte.
+- **Doar evenimentele noi declanșează alerte.** Actualizarea unui eveniment existent nu trimite email (limitare asumată). La crearea unui abonament, evenimentele viitoare care se potrivesc deja sunt afișate, fără email.
+- **Importuri manuale.** Endpoint-ul de admin creează o cerere de rulare (`requested`, răspuns `202 Accepted`). Procesul de import o preia; API-ul nu apelează niciodată sursele externe.
+- **Surse de date:**
+  - NEO: NASA NeoWs;
+  - eclipse: toate cataloagele NASA pentru 2011–2050, reîmprospătate lunar;
+  - DONKI: explozii solare (FLR) și ejecții coronale (CME);
+  - ploi de meteoriți: un set de date fix, bazat pe *IMO Meteor Shower Calendar 2026* (tabelul 5). Maximul anual este calculat din longitudinea solară publicată și este un maxim nominal prezis; ZHR este rata tipică la maxim. Ani suportați: 2011–2050, ca la eclipse.
+- **Contractul API:**
+  - `GET /api/neo` primește `start_date` și `end_date` și citește doar din baza de date (contractul țintă din secțiunea 4.3);
+  - eclipsele și ploile de meteoriți acceptă anii 2011–2050;
+  - răspunsurile păstrează formatul `total_events` / `matched_events` / `events`.
+- **Interfața web** este minimală, în `web/` (React + Vite + TypeScript), găzduită în Azure Static Web Apps. Interfața și emailurile sunt în engleză.
 
 ## 4. Fluxuri principale de date
 
@@ -118,6 +153,7 @@ sequenceDiagram
     participant KV as Key Vault
     participant N as NASA NeoWs
     participant DB as Azure SQL
+    participant O as Procesarea outbox (M6)
     participant SB as Service Bus (new-events)
     participant NF as Function: notifier
     participant E as ACS Email
@@ -131,8 +167,13 @@ sequenceDiagram
     F->>F: normalize_neo_feed() + validare Pydantic
     F->>DB: upsert asteroids / astronomical_events / neo_approaches
     Note over F,DB: cheia de unicitate (source, external_id)<br/>face importul idempotent
-    F->>SB: un mesaj { event_id, event_type } per eveniment NOU
+    F->>DB: INSERT outbox { event_id, event_type } per eveniment NOU
+    Note over F,DB: evenimentul și mesajul din outbox<br/>sunt salvate în aceeași tranzacție
     F->>DB: UPDATE ingestion_runs (succeeded, fetched, inserted, updated)
+
+    O->>DB: citește rândurile outbox neprocesate (după commit)
+    O->>SB: publică un mesaj { event_id, event_type } per rând
+    O->>DB: UPDATE outbox (processed_at)
 
     SB->>NF: mesaj new-events
     NF->>DB: SELECT abonamente active care se potrivesc evenimentului
@@ -149,7 +190,7 @@ sequenceDiagram
 Decizii de design:
 
 - **Importul este idempotent.** Upsert-ul după `(source, external_id)` face ca rularea repetată (retry sau rulare manuală) să actualizeze evenimentele existente în loc să creeze duplicate. Logica există deja în `app/services/persistence.py`.
-- **Pe Service Bus se publică doar evenimentele noi**, nu toate cele reîmprospătate, și mesajul conține doar `event_id`. Notifier-ul citește datele actuale din baza de date.
+- **Doar evenimentele noi primesc un mesaj**, nu toate cele reîmprospătate, și mesajul conține doar `event_id`. Mesajul se scrie în `outbox` în aceeași tranzacție cu evenimentul. După commit, rândurile din `outbox` sunt procesate și publicate pe Service Bus; funcția de import nu publică direct. Mecanismul de procesare se stabilește în etapa Azure (M6). Notifier-ul citește datele actuale din baza de date.
 - **Notificarea se trimite cel mult o dată.** Rândul din `notifications` se scrie înainte de trimitere, iar constrângerea unică oprește dublurile atunci când Service Bus livrează același mesaj de mai multe ori (*at-least-once delivery*).
 
 ### 4.2 Crearea unui abonament (utilizator autentificat)
@@ -174,7 +215,17 @@ sequenceDiagram
 
 ### 4.3 Consultarea evenimentelor
 
-`GET /api/neo` și `GET /api/eclipses/{solar|lunar}` citesc din Azure SQL și aplică filtrele existente (`app/services/filtering.py`). Aceste endpoint-uri nu mai apelează NASA, deci timpul de răspuns nu depinde de disponibilitatea surselor externe.
+`GET /api/neo`, `GET /api/eclipses/{solar|lunar}` și `GET /api/meteor-showers` citesc din Azure SQL și aplică filtrele existente (`app/services/filtering.py`). Aceste endpoint-uri nu mai apelează sursele externe, deci timpul de răspuns nu depinde de disponibilitatea lor.
+
+**Contractul `GET /api/neo`, comportament actual și contract țintă:**
+
+| | Comportament actual | Contract țintă (read-only, issue #18) |
+|---|---|---|
+| Sursa datelor | apel NeoWs la fiecare cerere, apoi salvare în baza de date | doar baza de date, populată de jobul de import NEO |
+| Parametri de perioadă | `start_date` (1900–2200); NeoWs întoarce `start_date` și următoarele 7 zile | `start_date` și `end_date`; implicit ziua curentă (UTC) și următoarele 7 zile |
+| Filtre și format | `hazardous_only`, `max_distance_km`, `min_diameter_km`, `min_velocity_km_h`; `total_events` / `matched_events` / `events` | aceleași |
+
+Limitările sursei NeoWs din secțiunea 2 rămân valabile, pentru că jobul de import folosește aceeași sursă.
 
 ## 5. Autentificare și autorizare
 
@@ -205,7 +256,7 @@ Reguli aplicate în cod:
 2. **Evenimentele sunt read-only prin API.** Niciun endpoint public nu modifică evenimentele astronomice. Ele sunt scrise doar de funcțiile de import.
 3. **Least privilege în baza de date.** Fiecare Managed Identity are un utilizator SQL propriu, cu drepturi minime:
    - API-ul: citire pe evenimente și scriere doar pe `users` / `subscriptions`;
-   - funcțiile de import: scriere pe tabelele de evenimente și pe `ingestion_runs`;
+   - funcțiile de import: scriere pe tabelele de evenimente, pe `outbox` și pe `ingestion_runs`;
    - notifier-ul: citire pe `subscriptions` și scriere pe `notifications`.
 4. **Limitări anti-abuz:**
    - număr maxim de abonamente active per utilizator (de exemplu 20);
@@ -220,17 +271,19 @@ Toate componentele (API și Functions) trimit telemetria în **Application Insig
 ### 6.1 Ce se înregistrează
 
 - **Tabela `ingestion_runs`**: o înregistrare pentru fiecare rulare, cu:
-  - `source`, `started_at`, `finished_at`;
-  - `status` (`running` / `succeeded` / `failed`);
-  - `records_fetched`, `records_inserted`, `records_updated`;
+  - `source`, `requested_at`, `started_at`, `finished_at`;
+  - `status` (`requested` / `running` / `succeeded` / `failed`);
+  - `records_fetched`, `records_inserted`, `records_updated` („actualizate” înseamnă doar evenimentele ale căror valori s-au schimbat efectiv);
   - `error_type`, `error_message`.
 
-  Este vizibilă și din API, pentru admin.
+  O rulare eșuată rămâne înregistrată chiar dacă importul a fost anulat (rollback). Tabela este vizibilă și din API, pentru admin.
 - **Loguri structurate**, cu câmpurile `source`, `run_id`, `http_status` și `duration_ms`. Erorile sunt clasificate, astfel încât din log se vede direct cauza:
   - `nasa_unavailable`: timeout sau 5xx de la NASA;
   - `nasa_rate_limited`: 429;
-  - `parse_error`: formatul datelor NASA s-a schimbat (de exemplu tabelul HTML de eclipse);
-  - `db_error`.
+  - `configuration_error`: cheia NASA lipsește sau este respinsă (401/403);
+  - `parse_error`: formatul datelor s-a schimbat (de exemplu tabelul HTML de eclipse) sau setul de date local este invalid;
+  - `db_error`;
+  - `unexpected_error`: orice altă eroare.
 - **Metrici custom**: `ingestion.duration`, `ingestion.records_inserted`, `notifications.sent`, `notifications.failed`.
 - **Dependency tracking automat** pentru apelurile HTTP către NASA și pentru interogările SQL: durată, cod de răspuns, eșecuri.
 
@@ -261,15 +314,17 @@ Alertele trimit email administratorului printr-un *Action Group*.
              error_type = tostring(customDimensions.error_type), message
    | order by timestamp desc
    ```
-4. **Recuperare.** Erorile temporare (`nasa_unavailable`, `nasa_rate_limited`) sunt reîncercate automat cu exponential backoff. După remedierea unei erori permanente, adminul poate reporni importul din `POST /api/admin/ingestion/{source}/run`. Rularea suplimentară este sigură, pentru că importul este idempotent. Mesajele din dead-letter queue pot fi retrimise după remediere.
+4. **Recuperare.** Erorile temporare (`nasa_unavailable`, `nasa_rate_limited`) sunt reîncercate automat cu exponential backoff. După remedierea unei erori permanente, adminul poate cere o nouă rulare din `POST /api/admin/ingestion/{source}/run` (răspuns `202 Accepted`; rularea este preluată de procesul de import). Rularea suplimentară este sigură, pentru că importul este idempotent. Mesajele din dead-letter queue pot fi retrimise după remediere.
 5. **Health check-uri.** `/health` (liveness) verifică doar că API-ul pornește. `/health/ready` (readiness) verifică și conexiunea la baza de date.
 
 ## 7. Tehnologii
 
 - **Backend:** Python 3.13, FastAPI, Pydantic, SQLAlchemy, Alembic, httpx, BeautifulSoup
 - **Testare:** pytest (cu mock pentru sursele externe)
+- **Etapa locală:** APScheduler (worker pentru importuri)
+- **Interfață web:** React, Vite, TypeScript
 - **Azure:**
-  - compute: App Service, Functions;
+  - compute: App Service, Functions, Static Web Apps;
   - date: Azure SQL Database;
   - mesagerie și email: Service Bus, Communication Services Email;
   - identitate și secrete: Entra External ID, Key Vault, Managed Identity;
