@@ -9,6 +9,11 @@ from app.core.config import NASA_API_URL
 from app.schemas.neo import NeoEvent
 from app.services.nasa_errors import (NasaConfigurationError, NasaDataError, NasaResponseError, NasaUnavailableError,)
 
+# perioada acoperita de datele de apropiere ale NASA (JPL); in afara ei
+# NeoWs raspunde cu o lista goala
+NEOWS_FIRST_DATE = date(1900, 1, 1)
+NEOWS_LAST_DATE = date(2200, 12, 31)
+
 def normalize_neo_feed(nasa_data: dict) -> list[NeoEvent]:
     normalized_events = []
     near_earth_objects = nasa_data.get("near_earth_objects", {})
@@ -41,7 +46,8 @@ def normalize_neo_feed(nasa_data: dict) -> list[NeoEvent]:
     return normalized_events
 
 def fetch_neo_feed(start_date: date, api_key: str | None) -> list[NeoEvent]:
-    # descarca apropierile din cele 7 zile care incep cu start_date
+    # descarca apropierile din start_date si din cele 7 zile urmatoare
+    # (8 zile in total: NeoWs foloseste implicit end_date = start_date + 7)
     # si le transforma in evenimente NeoEvent
     # la eroare arunca NasaError (vezi nasa_errors.py), nu HTTPException
     if not api_key:

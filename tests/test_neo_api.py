@@ -245,3 +245,27 @@ def test_nasa_error_status_returns_502(api_test_environment, monkeypatch, nasa_s
 
     assert response.status_code == 502
     assert response.json() == {"detail": "NASA API returned an error"}
+
+
+@pytest.mark.parametrize("start_date", ["1899-12-31", "2201-01-01"])
+def test_start_date_outside_the_nasa_data_range_is_rejected(api_test_environment, monkeypatch, start_date):
+    client, _ = api_test_environment
+    requests = []
+    monkeypatch.setattr(nasa_service.httpx, "Client", lambda *args, **kwargs: requests.append(1))
+
+    response = client.get(f"/api/neo?start_date={start_date}")
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["query", "start_date"]
+    # o cerere invalida nu ajunge la NASA
+    assert requests == []
+
+
+@pytest.mark.parametrize("start_date", ["1900-01-01", "2200-12-31"])
+def test_start_date_at_the_limits_of_the_nasa_data_range_is_accepted(api_test_environment, start_date):
+    client, _ = api_test_environment
+
+    response = client.get(f"/api/neo?start_date={start_date}")
+
+    assert response.status_code == 200
+    assert response.json()["start_date"] == start_date

@@ -5,7 +5,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.core.config import NASA_API_KEY
 from app.schemas.neo import NeoFeedResponse
-from app.services.nasa import fetch_neo_feed
+from app.services.nasa import NEOWS_FIRST_DATE, NEOWS_LAST_DATE, fetch_neo_feed
 from app.services.filtering import filter_neo_events
 from app.services.persistence import persist_neo_events
 from app.database.connection import get_db
@@ -25,7 +25,12 @@ def utc_today() -> date:
 # functie sincrona (def): FastAPI o ruleaza intr-un thread separat, asa ca
 # serverul poate gestiona alte cereri cat timp asteptam raspunsul NASA
 def get_nasa_neo(start_date: date = Query(default_factory=utc_today, # se transmite functia, apelata la fiecare cerere
-                                          description="First day of the 7-day window (UTC date). Defaults to the current UTC date."),
+                                          ge=NEOWS_FIRST_DATE,
+                                          le=NEOWS_LAST_DATE,
+                                          description="First day of the window (UTC date). NASA returns the close approaches "
+                                                      "from this date and the following 7 days, 8 days in total. "
+                                                      f"Allowed range: {NEOWS_FIRST_DATE} to {NEOWS_LAST_DATE}, the period "
+                                                      "covered by NASA's close-approach data. Defaults to the current UTC date."),
                 hazardous_only: bool = Query(default=False),
                 max_distance_km: float | None = Query(default=None, gt=0),
                 min_diameter_km: float | None = Query(default=None, gt=0,
