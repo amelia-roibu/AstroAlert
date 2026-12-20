@@ -1,0 +1,131 @@
+{
+  "source": {
+    "title": "IMO Meteor Shower Calendar 2026",
+    "publication": "IMO INFO(3-25)",
+    "editor": "Jurgen Rendtel",
+    "table": "Table 5, Working List of Visual Meteor Showers",
+    "doi": "10.13140/RG.2.2.36179.08480",
+    "url": "https://www.imo.net/files/meteor-shower/cal2026.pdf",
+    "edition": "2026",
+    "note": "ZHR is the typical rate at maximum; peaks are nominal predicted maxima."
+  },
+  "showers": [
+    {
+      "code": "QUA",
+      "iau_number": 10,
+      "name": "Quadrantids",
+      "activity_start": "12-28",
+      "activity_end": "01-12",
+      "reference_max": "01-03",
+      "solar_longitude": "283.15",
+      "radiant_ra_deg": 230,
+      "radiant_dec_deg": 49,
+      "velocity_km_s": 41,
+      "zhr": 80
+    },
+    {
+      "code": "LYR",
+      "iau_number": 6,
+      "name": "April Lyrids",
+      "activity_start": "04-14",
+      "activity_end": "04-30",
+      "reference_max": "04-22",
+      "solar_longitude": "32.32",
+      "radiant_ra_deg": 271,
+      "radiant_dec_deg": 34,
+      "velocity_km_s": 49,
+      "zhr": 18
+    },
+    {
+      "code": "ETA",
+      "iau_number": 31,
+      "name": "eta-Aquariids",
+      "activity_start": "04-19",
+      "activity_end": "05-28",
+      "reference_max": "05-06",
+      "solar_longitude": "45.5",
+      "radiant_ra_deg": 338,
+      "radiant_dec_deg": -1,
+      "velocity_km_s": 66,
+      "zhr": 50
+    },
+    {
+      "code": "SDA",
+      "iau_number": 5,
+      "name": "Southern delta-Aquariids",
+      "activity_start": "07-12",
+      "activity_end": "08-23",
+      "reference_max": "07-31",
+      "solar_longitude": "128",
+      "radiant_ra_deg": 340,
+      "radiant_dec_deg": -16,
+      "velocity_km_s": 41,
+      "zhr": 25
+    },
+    {
+      "code": "PER",
+      "iau_number": 7,
+      "name": "Perseids",
+      "activity_start": "07-17",
+      "activity_end": "08-24",
+      "reference_max": "08-13",
+      "solar_longitude": "140.0",
+      "radiant_ra_deg": 48,
+      "radiant_dec_deg": 58,
+      "velocity_km_s": 59,
+      "zhr": 100
+    },
+    {
+      "code": "ORI",
+      "iau_number": 8,
+      "name": "Orionids",
+      "activity_start": "10-02",
+      "activity_end": "11-07",
+      "reference_max": "10-21",
+      "solar_longitude": "208",
+      "radiant_ra_deg": 95,
+      "radiant_dec_deg": 16,
+      "velocity_km_s": 66,
+      "zhr": 20
+    },
+    {
+      "code": "LEO",
+      "iau_number": 13,
+      "name": "Leonids",
+      "activity_start": "11-06",
+      "activity_end": "11-30",
+      "reference_max": "11-17",
+      "solar_longitude": "235.27",
+      "radiant_ra_deg": 152,
+      "radiant_dec_deg": 22,
+      "velocity_km_s": 71,
+      "zhr": 15
+    },
+    {
+      "code": "GEM",
+      "iau_number": 4,
+      "name": "Geminids",
+      "activity_start": "12-04",
+      "activity_end": "12-20",
+      "reference_max": "12-14",
+      "solar_longitude": "262.2",
+      "radiant_ra_deg": 112,
+      "radiant_dec_deg": 33,
+      "velocity_km_s": 35,
+      "zhr": 150
+    },
+    {
+      "code": "URS",
+      "iau_number": 15,
+      "name": "Ursids",
+      "activity_start": "12-17",
+      "activity_end": "12-26",
+      "reference_max": "12-22",
+      "solar_longitude": "270.7",
+      "radiant_ra_deg": 217,
+      "radiant_dec_deg": 76,
+      "velocity_km_s": 33,
+      "zhr": 10
+    }
+  ]
+}
