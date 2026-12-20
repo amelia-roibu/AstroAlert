@@ -102,8 +102,14 @@ def test_get_solar_eclipses_invalid_year():
 
 
 def test_get_lunar_eclipses_invalid_year():
-    response = client.get("/api/eclipses/lunar?year=2019")
+    response = client.get("/api/eclipses/lunar?year=2010")
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("kind", ["solar", "lunar"])
+@pytest.mark.parametrize("year", [2011, 2050])
+def test_supported_year_range_limits_are_accepted(isolated_db, kind, year):
+    assert client.get(f"/api/eclipses/{kind}?year={year}").status_code == 200
 
 
 def test_year_without_imported_data_returns_an_empty_list(isolated_db):

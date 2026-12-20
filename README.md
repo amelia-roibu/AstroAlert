@@ -42,7 +42,7 @@ Backend-ul este scris în **Python / FastAPI** și are o structură pe straturi:
 
 Modelul de date are o tabelă centrală `astronomical_events`. Detaliile specifice fiecărui tip de eveniment sunt în tabele 1:1 (`neo_approaches`, `eclipse_details`), așa că un tip nou de eveniment se adaugă fără să modifice structura existentă. Local se folosește SQLite, iar testarea se face cu pytest, cu apelurile către NASA simulate (mock).
 
-În prezent importul este făcut parțial de joburi (`python -m app.jobs ingest <sursă>`). Eclipsele sunt importate de jobul `eclipses`, iar `GET /api/eclipses/...` le citește doar din baza de date. Pentru NEO există jobul `neo`, dar `GET /api/neo` încă interoghează NASA la fiecare apel. Arhitectura țintă de mai jos mută importul într-un proces **periodic și separat de API**. Astfel, timpul de răspuns al API-ului nu mai depinde de NASA, iar notificările pot fi trimise fără ca vreun utilizator să facă o cerere.
+În prezent importul este făcut de joburi rulate manual (`python -m app.jobs ingest <sursă>`), iar API-ul citește doar din baza de date. Arhitectura țintă de mai jos rulează aceleași joburi **periodic și separat de API**. Astfel, timpul de răspuns al API-ului nu mai depinde de NASA, iar notificările pot fi trimise fără ca vreun utilizator să facă o cerere.
 
 ### 3.2 Arhitectura țintă în Azure
 
@@ -217,13 +217,13 @@ sequenceDiagram
 
 `GET /api/neo`, `GET /api/eclipses/{solar|lunar}` și `GET /api/meteor-showers` citesc din Azure SQL și aplică filtrele existente (`app/services/filtering.py`). Aceste endpoint-uri nu mai apelează sursele externe, deci timpul de răspuns nu depinde de disponibilitatea lor.
 
-**Contractul `GET /api/neo`, comportament actual și contract țintă:**
+**Contractul `GET /api/neo`, înainte și după trecerea la citirea din baza de date (issue #18):**
 
-| | Comportament actual | Contract țintă (read-only, issue #18) |
+| | Înainte | Acum (read-only) |
 |---|---|---|
 | Sursa datelor | apel NeoWs la fiecare cerere, apoi salvare în baza de date | doar baza de date, populată de jobul de import NEO |
 | Parametri de perioadă | `start_date` (1900–2200); NeoWs întoarce `start_date` și următoarele 7 zile | `start_date` și `end_date`; implicit ziua curentă (UTC) și următoarele 7 zile |
-| Filtre și format | `hazardous_only`, `max_distance_km`, `min_diameter_km`, `min_velocity_km_h`; `total_events` / `matched_events` / `events` | aceleași |
+| Filtre și format | `hazardous_only`, `max_distance_km`, `min_diameter_km`, `min_velocity_km_h`; `total_events` / `matched_events` / `events` | aceleași; răspunsul are în plus `end_date` |
 
 Limitările sursei NeoWs din secțiunea 2 rămân valabile, pentru că jobul de import folosește aceeași sursă.
 

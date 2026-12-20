@@ -4,6 +4,7 @@ from fastapi import APIRouter, Query, HTTPException, Depends
 from pydantic import BeforeValidator
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
+from app.core.years import FIRST_SUPPORTED_YEAR, LAST_SUPPORTED_YEAR
 from app.database.connection import get_db
 from app.schemas.eclipse import EclipseListResponse, LunarEclipseSubtype, SolarEclipseSubtype
 from app.services.persistence import get_eclipse_events_from_db
@@ -59,7 +60,7 @@ def get_eclipses(db: Session,
                                events=events)
 
 @router.get("/eclipses/solar", response_model=EclipseListResponse)
-def get_solar_eclipses(year: int = Query(..., ge=2020, le=2050),
+def get_solar_eclipses(year: int = Query(..., ge=FIRST_SUPPORTED_YEAR, le=LAST_SUPPORTED_YEAR),
                       eclipse_subtype: SolarSubtypeQuery = None,
                       min_magnitude: float | None = Query(default=None),
                       max_magnitude: float | None = Query(default=None),
@@ -71,7 +72,7 @@ def get_solar_eclipses(year: int = Query(..., ge=2020, le=2050),
                         saros_number, visibility_region)
 
 @router.get("/eclipses/lunar", response_model=EclipseListResponse)
-def get_lunar_eclipses(year: int = Query(..., ge=2020, le=2050),
+def get_lunar_eclipses(year: int = Query(..., ge=FIRST_SUPPORTED_YEAR, le=LAST_SUPPORTED_YEAR),
                        eclipse_subtype: LunarSubtypeQuery = None,
                        min_magnitude: float | None = Query(default=None),
                        max_magnitude: float | None = Query(default=None),

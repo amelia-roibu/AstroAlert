@@ -1,0 +1,68 @@
+# API-ul citeste doar din baza de date: nicio cerere GET nu are voie sa contacteze NASA
+
+import ast
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+import app.services.nasa as nasa
+import app.services.nasa_eclipses as nasa_eclipses
+from app.database.connection import Base, get_db
+from app.main import app
+
+ROUTERS_DIR = Path(__file__).resolve().parents[1] / "app" / "routers"
+
+
+def imported_modules(path: Path) -> set[str]:
+    modules = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            modules.add(node.module or "")
+            modules.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return modules
+
+
+def test_routers_do_not_import_nasa_services_or_the_api_key():
+    for path in ROUTERS_DIR.glob("*.py"):
+        for module in imported_modules(path):
+            assert not module.startswith("app.services.nasa"), f"{path.name} imports {module}"
+            assert module != "app.core.config.NASA_API_KEY", f"{path.name} imports the API key"
+
+
+def get_endpoints() -> list[str]:
+    # din schema OpenAPI, ca sa includa si rutele din routere
+    return [path for path, operations in app.openapi()["paths"].items() if "get" in operations]
+
+
+def test_every_get_endpoint_works_without_contacting_nasa(tmp_path, monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("the API must not contact NASA")
+
+    monkeypatch.setattr(nasa.httpx, "Client", forbidden)
+    monkeypatch.setattr(nasa_eclipses.httpx, "Client", forbidden)
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'readonly.db'}")
+    Base.metadata.create_all(bind=engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    def override_get_db():
+        with session_factory() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        client = TestClient(app)
+        paths = get_endpoints()
+        assert {"/", "/health", "/api/neo", "/api/eclipses/solar", "/api/eclipses/lunar"} <= set(paths)
+        for path in paths:
+            query = "?year=2024" if path.startswith("/api/eclipses") else ""
+            response = client.get(path + query)
+            assert response.status_code == 200, path
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
