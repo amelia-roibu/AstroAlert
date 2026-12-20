@@ -7,11 +7,11 @@ from datetime import date, time
 
 import pytest
 from sqlalchemy import create_engine, event, text
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from app.database.connection import Base
-from app.models import Asteroid, AstronomicalEvent, EclipseSync, NeoApproach
+from app.models import Asteroid, AstronomicalEvent, NeoApproach
 from app.schemas.eclipse import EclipseEvent
 from app.schemas.neo import NeoEvent
 from app.services import persistence
@@ -106,15 +106,6 @@ def test_eclipse_is_saved_when_another_request_inserts_the_same_event(db_session
     assert event_row.eclipse_detail.saros_number == 139
 
 
-def test_marking_a_catalog_already_marked_by_another_request(db_session, engine):
-    with engine.begin() as conn:
-        conn.execute(text("INSERT INTO eclipse_syncs (eclipse_type, catalog_decade) VALUES ('solar', 2021)"))
-
-    persistence.mark_eclipse_catalog_synced(db_session, "solar", 2021)
-
-    assert db_session.query(EclipseSync).count() == 1
-
-
 def test_retry_gives_up_after_the_maximum_number_of_attempts(db_session):
     attempts = []
 
@@ -126,21 +117,3 @@ def test_retry_gives_up_after_the_maximum_number_of_attempts(db_session):
         persistence.retry_on_conflict(db_session, always_conflicting_save)
 
     assert len(attempts) == persistence.MAX_SAVE_ATTEMPTS
-
-
-def test_marking_a_catalog_propagates_other_database_errors(db_session, monkeypatch):
-    # doar conflictul de unicitate inseamna "deja marcat"; orice alta eroare
-    # trebuie anulata si transmisa mai departe, altfel catalogul ar parea sincronizat
-    def failing_commit():
-        raise OperationalError("COMMIT", {}, Exception("database is locked"))
-
-    monkeypatch.setattr(db_session, "commit", failing_commit)
-
-    with pytest.raises(OperationalError):
-        persistence.mark_eclipse_catalog_synced(db_session, "solar", 2021)
-
-    # fara rollback, marcajul ar ramane in sesiune si ar fi salvat la urmatorul
-    # commit, iar catalogul ar parea sincronizat desi importul a esuat
-    monkeypatch.undo()
-    db_session.commit()
-    assert db_session.query(EclipseSync).count() == 0

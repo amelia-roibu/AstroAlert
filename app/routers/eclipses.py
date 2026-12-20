@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 from app.database.connection import get_db
 from app.schemas.eclipse import EclipseListResponse, LunarEclipseSubtype, SolarEclipseSubtype
-from app.services.nasa_eclipses import synchronize_eclipse_catalog
 from app.services.persistence import get_eclipse_events_from_db
 from app.services.filtering import filter_eclipse_events
 
@@ -31,15 +30,14 @@ def get_eclipses(db: Session,
                  max_magnitude: float | None = None,
                  saros_number: int | None = None,
                  visibility_region: str | None = None) -> EclipseListResponse:
-    # verificam intervalul inainte de orice descarcare de la NASA
+    # validam intervalul inainte de a interoga baza de date
     if min_magnitude is not None and max_magnitude is not None and min_magnitude > max_magnitude:
         raise HTTPException(status_code=422,
                             detail="min_magnitude must be less than or equal to max_magnitude")
 
-    # erorile NASA (NasaError) sunt transformate in raspunsuri HTTP in app/main.py
+    # API-ul citeste doar din baza de date; cataloagele sunt importate de jobul
+    # `python -m app.jobs ingest eclipses`, nu la cerere
     try:
-        synchronize_eclipse_catalog(db, eclipse_type, year)
-
         events = get_eclipse_events_from_db(db,eclipse_type,year)
 
         total_events = len(events)
