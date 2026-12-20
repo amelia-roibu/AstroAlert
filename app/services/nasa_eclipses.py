@@ -4,11 +4,9 @@ import re
 
 import httpx
 from bs4 import BeautifulSoup
-from sqlalchemy.orm import Session
 
 from app.schemas.eclipse import EclipseEvent
 from app.services.nasa_errors import NasaDataError, NasaResponseError, NasaUnavailableError
-from app.services.persistence import (persist_eclipse_events, is_eclipse_catalog_synced, mark_eclipse_catalog_synced,)
 
 logger = logging.getLogger(__name__)
 
@@ -139,18 +137,3 @@ def fetch_eclipse_catalog(eclipse_type: str, year: int) -> list[EclipseEvent]:
     except (KeyError, TypeError, ValueError) as error:
         logger.exception("Could not normalize NASA eclipse catalog")
         raise NasaDataError("NASA catalog returned invalid eclipse data") from error
-
-
-def synchronize_eclipse_catalog(db: Session, eclipse_type: str, year: int) -> None:
-    # descarca si salveaza catalogul decenal al anului cerut,
-    # doar daca nu a fost deja sincronizat
-    decade = get_catalog_decade(year)
-
-    if is_eclipse_catalog_synced(db, eclipse_type, decade):
-        return
-
-    events = fetch_eclipse_catalog(eclipse_type, year)
-
-    persist_eclipse_events(db, events)
-
-    mark_eclipse_catalog_synced(db, eclipse_type, decade)

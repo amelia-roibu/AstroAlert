@@ -42,7 +42,7 @@ Backend-ul este scris în **Python / FastAPI** și are o structură pe straturi:
 
 Modelul de date are o tabelă centrală `astronomical_events`. Detaliile specifice fiecărui tip de eveniment sunt în tabele 1:1 (`neo_approaches`, `eclipse_details`), așa că un tip nou de eveniment se adaugă fără să modifice structura existentă. Local se folosește SQLite, iar testarea se face cu pytest, cu apelurile către NASA simulate (mock).
 
-În prezent datele sunt preluate **la cerere**: la un apel `GET /api/neo`, API-ul interoghează NASA. Pentru eclipse există deja un cache pe decenii de catalog, în tabela `eclipse_syncs`. Arhitectura țintă de mai jos mută importul într-un proces **periodic și separat de API**. Astfel, timpul de răspuns al API-ului nu mai depinde de NASA, iar notificările pot fi trimise fără ca vreun utilizator să facă o cerere.
+În prezent importul este făcut parțial de joburi (`python -m app.jobs ingest <sursă>`). Eclipsele sunt importate de jobul `eclipses`, iar `GET /api/eclipses/...` le citește doar din baza de date. Pentru NEO există jobul `neo`, dar `GET /api/neo` încă interoghează NASA la fiecare apel. Arhitectura țintă de mai jos mută importul într-un proces **periodic și separat de API**. Astfel, timpul de răspuns al API-ului nu mai depinde de NASA, iar notificările pot fi trimise fără ca vreun utilizator să facă o cerere.
 
 ### 3.2 Arhitectura țintă în Azure
 

@@ -93,22 +93,3 @@ class MeteorShowerDetail(Base):
     dataset_edition: Mapped[str] = mapped_column(String(20))
 
     event: Mapped["AstronomicalEvent"] = relationship(back_populates="meteor_shower_detail",)
-
-class EclipseSync(Base):
-    __tablename__ = "eclipse_syncs"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    eclipse_type: Mapped[str] = mapped_column(String(20))
-    catalog_decade: Mapped[int] = mapped_column(Integer)
-    synced_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        server_default=func.now()
-    )
-
-    __table_args__ = (
-        UniqueConstraint(
-            "eclipse_type",
-            "catalog_decade",
-            name="uq_eclipse_sync_type_decade",
-        ),
-    )

@@ -6,7 +6,7 @@ from datetime import time, datetime
 from typing import Callable, TypeVar
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from app.models import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, EclipseSync, MeteorShowerDetail,)
+from app.models import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, MeteorShowerDetail,)
 from app.schemas.neo import NeoEvent
 from app.schemas.eclipse import EclipseEvent
 from app.schemas.meteor_shower import MeteorShowerEvent
@@ -333,28 +333,6 @@ def get_meteor_shower_events_from_db(db: Session, year: int) -> list[MeteorShowe
                               dataset_edition=detail.dataset_edition)
             for event, detail in results]
 
-
-def is_eclipse_catalog_synced(db: Session, eclipse_type: str, catalog_decade: int) -> bool:
-    return (db.query(EclipseSync)
-            .filter_by(eclipse_type=eclipse_type,
-                       catalog_decade=catalog_decade)
-            .first()
-            is not None )
-
-def mark_eclipse_catalog_synced(db: Session, eclipse_type: str, catalog_decade: int) -> None:
-    try:
-        synchronization = EclipseSync(eclipse_type=eclipse_type,
-                                      catalog_decade=catalog_decade)
-        db.add(synchronization)
-        db.commit()
-
-    except IntegrityError:
-        # alta cerere a marcat deja catalogul ca sincronizat: rezultatul e acelasi
-        db.rollback()
-
-    except Exception:
-        db.rollback()
-        raise
 
 def get_eclipse_events_from_db(db: Session, eclipse_type: str, year: int) -> list[EclipseEvent]:
     results = (db.query(AstronomicalEvent, EclipseDetail)
