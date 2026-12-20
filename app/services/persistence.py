@@ -1,6 +1,7 @@
 # logica de salvare in baza de date, fara sa stie nimic
 # despre cererile HTTP sau endpoint-uri
 
+from dataclasses import dataclass
 from datetime import time, datetime
 from typing import Callable, TypeVar
 from sqlalchemy.exc import IntegrityError
@@ -27,16 +28,41 @@ def retry_on_conflict(db: Session, save: Callable[[], T]) -> T:
                 raise
 
 
-def persist_neo_events(db: Session, events: list[NeoEvent]) -> int:
+@dataclass(frozen=True)
+class SaveResult:
+    # inserted = evenimente noi; updated = evenimente existente ale caror valori
+    # salvate s-au schimbat cu adevarat; new_event_ids = id-urile celor noi
+    inserted: int = 0
+    updated: int = 0
+    new_event_ids: tuple[int, ...] = ()
+
+
+def _apply(row, **values) -> bool:
+    # seteaza doar valorile care difera; returneaza True daca s-a schimbat ceva
+    changed = False
+    for name, value in values.items():
+        if getattr(row, name) != value:
+            setattr(row, name, value)
+            changed = True
+    return changed
+
+
+def persist_neo_events(db: Session, events: list[NeoEvent]) -> SaveResult:
     return retry_on_conflict(db, lambda: _persist_neo_events_once(db, events))
 
-def _persist_neo_events_once(db: Session, events: list[NeoEvent]) -> int:
-    # salveaza sau updateaza Neo events in baza de date si returneaza
-    # numarul de evenimente procesate
+def _persist_neo_events_once(db: Session, events: list[NeoEvent]) -> SaveResult:
+    # salveaza sau updateaza Neo events in baza de date intr-o singura tranzactie
+    # si returneaza cate evenimente noi / modificate au fost
     if not events:
-        return 0
+        return SaveResult()
 
     try:
+        new_event_ids: list[int] = []
+        updated = 0
+        # asteroizii modificati in aceasta salvare: schimbarea lor conteaza
+        # pentru toate evenimentele existente ale asteroidului
+        changed_asteroids: set[int] = set()
+
         for neo_event in events:
             asteroid = (db.query(Asteroid)
                         .filter_by(nasa_id=neo_event.id)
@@ -49,9 +75,11 @@ def _persist_neo_events_once(db: Session, events: list[NeoEvent]) -> int:
                 db.add(asteroid)
 
             else:
-                asteroid.name = neo_event.name
-                asteroid.diameter_km = neo_event.estimated_diameter_km
-                asteroid.is_potentially_hazardous = neo_event.is_potentially_hazardous
+                if _apply(asteroid,
+                          name=neo_event.name,
+                          diameter_km=neo_event.estimated_diameter_km,
+                          is_potentially_hazardous=neo_event.is_potentially_hazardous):
+                    changed_asteroids.add(asteroid.id)
 
             db.flush()
 
@@ -59,8 +87,10 @@ def _persist_neo_events_once(db: Session, events: list[NeoEvent]) -> int:
                                   .filter_by(source=neo_event.source,
                                              external_id=neo_event.external_id)
                                   .first())
+            is_new = astronomical_event is None
+            changed = False
 
-            if astronomical_event is None:
+            if is_new:
                 astronomical_event = AstronomicalEvent(event_type="NEO",
                                                         external_id=neo_event.external_id,
                                                         name=neo_event.name,
@@ -69,8 +99,9 @@ def _persist_neo_events_once(db: Session, events: list[NeoEvent]) -> int:
                 db.add(astronomical_event)
 
             else:
-                astronomical_event.name = neo_event.name
-                astronomical_event.start_date = datetime.combine(neo_event.event_date, time.min)
+                changed = _apply(astronomical_event,
+                                 name=neo_event.name,
+                                 start_date=datetime.combine(neo_event.event_date, time.min))
 
             db.flush()
 
@@ -85,40 +116,55 @@ def _persist_neo_events_once(db: Session, events: list[NeoEvent]) -> int:
                                             relative_velocity_km_h=neo_event.relative_velocity_km_h,
                                             orbiting_body=neo_event.orbiting_body,)
                 db.add(neo_approach)
+                changed = True
 
             else:
-                neo_approach.asteroid = asteroid
-                neo_approach.miss_distance_km = neo_event.miss_distance_km
-                neo_approach.relative_velocity_km_h = neo_event.relative_velocity_km_h
-                neo_approach.orbiting_body = neo_event.orbiting_body
+                changed |= _apply(neo_approach,
+                                  asteroid_id=asteroid.id,
+                                  miss_distance_km=neo_event.miss_distance_km,
+                                  relative_velocity_km_h=neo_event.relative_velocity_km_h,
+                                  orbiting_body=neo_event.orbiting_body)
 
             db.flush()
 
+            if is_new:
+                new_event_ids.append(astronomical_event.id)
+            elif changed or asteroid.id in changed_asteroids:
+                updated += 1
+
         db.commit()
-        return len(events)
+        return SaveResult(inserted=len(new_event_ids),
+                          updated=updated,
+                          new_event_ids=tuple(new_event_ids))
 
     except Exception:
         db.rollback()
         raise
 
 
-def persist_eclipse_events(db: Session, events: list[EclipseEvent]) -> int:
+def persist_eclipse_events(db: Session, events: list[EclipseEvent]) -> SaveResult:
     return retry_on_conflict(db, lambda: _persist_eclipse_events_once(db, events))
 
-def _persist_eclipse_events_once(db: Session, events: list[EclipseEvent]) -> int:
-    # salveaza sau actualizeaza eclipsele in baza de date
-    # si returneaza numarul de evenimente procesate
+def _persist_eclipse_events_once(db: Session, events: list[EclipseEvent]) -> SaveResult:
+    # salveaza sau actualizeaza eclipsele intr-o singura tranzactie
+    # si returneaza cate evenimente noi / modificate au fost
     if not events:
-        return 0
+        return SaveResult()
 
     try:
+        new_event_ids: list[int] = []
+        updated = 0
+
         for eclipse in events:
             astronomical_event = (db.query(AstronomicalEvent)
                                     .filter_by(
                                         source=eclipse.source,
                                         external_id=eclipse.id)
                                     .first())
-            if astronomical_event is None:
+            is_new = astronomical_event is None
+            changed = False
+
+            if is_new:
                 astronomical_event = AstronomicalEvent(event_type=f"{eclipse.eclipse_type.upper()}_ECLIPSE",
                                                         external_id=eclipse.id,
                                                         name=eclipse.name,
@@ -129,9 +175,10 @@ def _persist_eclipse_events_once(db: Session, events: list[EclipseEvent]) -> int
                 db.add(astronomical_event)
 
             else:
-                astronomical_event.event_type = f"{eclipse.eclipse_type.upper()}_ECLIPSE"
-                astronomical_event.name = eclipse.name
-                astronomical_event.start_date = datetime.combine(eclipse.event_date,time.min)
+                changed = _apply(astronomical_event,
+                                 event_type=f"{eclipse.eclipse_type.upper()}_ECLIPSE",
+                                 name=eclipse.name,
+                                 start_date=datetime.combine(eclipse.event_date, time.min))
 
             db.flush()
 
@@ -149,20 +196,29 @@ def _persist_eclipse_events_once(db: Session, events: list[EclipseEvent]) -> int
                                                 duration=eclipse.duration,
                                                 visibility_regions=eclipse.visibility_regions,)
                 db.add(eclipse_detail)
+                changed = True
 
             else:
-                eclipse_detail.eclipse_type = eclipse.eclipse_type
-                eclipse_detail.eclipse_subtype = eclipse.eclipse_subtype
-                eclipse_detail.greatest_eclipse_td = eclipse.greatest_eclipse_td
-                eclipse_detail.magnitude = eclipse.magnitude
-                eclipse_detail.saros_number = eclipse.saros_number
-                eclipse_detail.duration = eclipse.duration
-                eclipse_detail.visibility_regions = eclipse.visibility_regions
+                changed |= _apply(eclipse_detail,
+                                  eclipse_type=eclipse.eclipse_type,
+                                  eclipse_subtype=eclipse.eclipse_subtype,
+                                  greatest_eclipse_td=eclipse.greatest_eclipse_td,
+                                  magnitude=eclipse.magnitude,
+                                  saros_number=eclipse.saros_number,
+                                  duration=eclipse.duration,
+                                  visibility_regions=eclipse.visibility_regions)
 
             db.flush()
 
+            if is_new:
+                new_event_ids.append(astronomical_event.id)
+            elif changed:
+                updated += 1
+
         db.commit()
-        return len(events)
+        return SaveResult(inserted=len(new_event_ids),
+                          updated=updated,
+                          new_event_ids=tuple(new_event_ids))
 
     except Exception:
         db.rollback()

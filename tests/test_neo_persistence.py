@@ -5,7 +5,7 @@ from sqlalchemy.orm import sessionmaker
 from app.database.connection import Base
 from app.models import Asteroid, AstronomicalEvent, NeoApproach
 from app.schemas.neo import NeoEvent
-from app.services.persistence import persist_neo_events
+from app.services.persistence import SaveResult, persist_neo_events
 
 @pytest.fixture
 def db_session(tmp_path):
@@ -54,9 +54,10 @@ def sample_events():
                 orbiting_body="Earth",),]
 
 def test_insert_neo_events(db_session, sample_events):
-    processed = persist_neo_events(db_session, sample_events)
+    result = persist_neo_events(db_session, sample_events)
 
-    assert processed == 2
+    assert (result.inserted, result.updated) == (2, 0)
+    assert len(result.new_event_ids) == 2
 
     assert db_session.query(Asteroid).count() == 1
     assert db_session.query(AstronomicalEvent).count() == 2
@@ -105,3 +106,39 @@ def test_rollback_on_error(db_session, sample_events, monkeypatch):
     assert db_session.query(Asteroid).count() == 0
     assert db_session.query(AstronomicalEvent).count() == 0
     assert db_session.query(NeoApproach).count() == 0
+
+def test_identical_neo_import_changes_nothing(db_session, sample_events):
+    persist_neo_events(db_session, sample_events)
+
+    result = persist_neo_events(db_session, sample_events)
+
+    assert result == SaveResult(0, 0, ())
+
+
+def test_one_changed_neo_value_counts_as_one_update(db_session, sample_events):
+    persist_neo_events(db_session, sample_events)
+    sample_events[0].miss_distance_km = 4_000_000
+
+    result = persist_neo_events(db_session, sample_events)
+
+    assert (result.inserted, result.updated, result.new_event_ids) == (0, 1, ())
+
+
+def test_changed_asteroid_counts_as_update(db_session, sample_events):
+    persist_neo_events(db_session, sample_events[:1])
+    # doar asteroidul se schimba, apropierea ramane identica
+    sample_events[0].estimated_diameter_km = 0.9
+
+    result = persist_neo_events(db_session, sample_events[:1])
+
+    assert (result.inserted, result.updated) == (0, 1)
+    assert db_session.query(Asteroid).one().diameter_km == 0.9
+
+
+def test_new_and_existing_neo_events_are_counted_separately(db_session, sample_events):
+    persist_neo_events(db_session, sample_events[:1])
+
+    result = persist_neo_events(db_session, sample_events)
+
+    assert (result.inserted, result.updated) == (1, 0)
+    assert len(result.new_event_ids) == 1

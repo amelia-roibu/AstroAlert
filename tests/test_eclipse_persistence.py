@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from app.database.connection import Base
 from app.models import AstronomicalEvent, EclipseDetail
 from app.schemas.eclipse import EclipseEvent
-from app.services.persistence import get_eclipse_events_from_db, persist_eclipse_events
+from app.services.persistence import SaveResult, get_eclipse_events_from_db, persist_eclipse_events
 
 
 @pytest.fixture
@@ -67,9 +67,9 @@ def sample_eclipses():
 
 
 def test_insert_eclipse_events(db_session, sample_eclipses):
-    processed = persist_eclipse_events(db_session, sample_eclipses)
+    result = persist_eclipse_events(db_session, sample_eclipses)
 
-    assert processed == 2
+    assert (result.inserted, result.updated) == (2, 0)
 
     assert db_session.query(AstronomicalEvent).count() == 2
     assert db_session.query(EclipseDetail).count() == 2
@@ -102,9 +102,9 @@ def test_update_existing_eclipse_events(db_session, sample_eclipses):
     sample_eclipses[0].duration = "4m 30s"
 
     # Procesam din nou aceleasi eclipse.
-    processed = persist_eclipse_events(db_session, sample_eclipses)
+    result = persist_eclipse_events(db_session, sample_eclipses)
 
-    assert processed == 2
+    assert (result.inserted, result.updated) == (0, 1)
 
     # Nu trebuie sa apara duplicate.
     assert db_session.query(AstronomicalEvent).count() == 2
@@ -128,9 +128,9 @@ def test_update_existing_eclipse_events(db_session, sample_eclipses):
 
 
 def test_persist_empty_eclipse_list(db_session):
-    processed = persist_eclipse_events(db_session, [])
+    result = persist_eclipse_events(db_session, [])
 
-    assert processed == 0
+    assert result == SaveResult()
     assert db_session.query(AstronomicalEvent).count() == 0
     assert db_session.query(EclipseDetail).count() == 0
 
@@ -179,3 +179,11 @@ def test_reading_from_db_includes_january_1_only_in_its_own_year(db_session):
     events = get_eclipse_events_from_db(db_session, "solar", 2024)
 
     assert [event.event_date for event in events] == [date(2024, 1, 1), date(2024, 12, 31)]
+
+
+def test_identical_eclipse_import_changes_nothing(db_session, sample_eclipses):
+    persist_eclipse_events(db_session, sample_eclipses)
+
+    result = persist_eclipse_events(db_session, sample_eclipses)
+
+    assert result == SaveResult(0, 0, ())
