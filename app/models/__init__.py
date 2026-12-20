@@ -2,5 +2,6 @@
 # fara sa fie nevoie sa specificam de fiecare dată fisierul astronomy.py.
 
 from app.models.astronomy import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, EclipseSync,)
+from app.models.ingestion import IngestionRun
 
-__all__ = ["Asteroid", "AstronomicalEvent", "NeoApproach", "EclipseDetail", "EclipseSync",]
+__all__ = ["Asteroid", "AstronomicalEvent", "NeoApproach", "EclipseDetail", "EclipseSync", "IngestionRun",]

@@ -86,7 +86,8 @@ def test_neo_events_are_saved_when_another_request_inserts_the_same_asteroid(db_
 
     processed = persistence.persist_neo_events(db_session, NEO_EVENTS)
 
-    assert processed == 2
+    assert (processed.inserted, processed.updated) == (2, 0)
+    assert len(processed.new_event_ids) == 2
     assert db_session.query(Asteroid).count() == 1
     assert db_session.query(AstronomicalEvent).count() == 2
     assert db_session.query(NeoApproach).count() == 2
@@ -97,7 +98,8 @@ def test_eclipse_is_saved_when_another_request_inserts_the_same_event(db_session
 
     processed = persistence.persist_eclipse_events(db_session, [ECLIPSE])
 
-    assert processed == 1
+    # evenimentul inserat de "cealalta cerere" exista deja: la reincercare e completat
+    assert (processed.inserted, processed.updated) == (0, 1)
     assert db_session.query(AstronomicalEvent).count() == 1
     # randul inserat de "cealalta cerere" a fost completat cu detaliile eclipsei
     event_row = db_session.query(AstronomicalEvent).one()

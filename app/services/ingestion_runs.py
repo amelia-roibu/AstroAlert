@@ -1,0 +1,92 @@
+# evidenta rularilor de import (tabela ingestion_runs)
+# fiecare functie foloseste propria sesiune, niciodata sesiunea importului:
+# persist_* face rollback pe sesiunea lui la erori, iar o rulare esuata
+# trebuie sa ramana inregistrata chiar daca importul a fost anulat
+
+from datetime import UTC, datetime
+from typing import Callable, Literal
+
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.database.connection import SessionLocal
+from app.models import IngestionRun
+from app.models.ingestion import ERROR_MESSAGE_LENGTH
+from app.services.nasa_errors import (NasaConfigurationError, NasaDataError, NasaResponseError,
+                                      NasaUnavailableError,)
+from app.services.persistence import SaveResult
+
+RunStatus = Literal["requested", "running", "succeeded", "failed"]
+ErrorType = Literal["nasa_unavailable", "nasa_rate_limited", "configuration_error",
+                    "parse_error", "db_error", "unexpected_error"]
+
+SessionFactory = Callable[[], Session]
+
+
+def utc_now() -> datetime:
+    # UTC fara tzinfo, ca la restul coloanelor DateTime din proiect
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def classify_error(error: BaseException) -> ErrorType:
+    if isinstance(error, NasaResponseError):
+        if error.status_code == 429:
+            return "nasa_rate_limited"
+        if error.status_code in (401, 403):
+            return "configuration_error"
+        if error.status_code >= 500:
+            return "nasa_unavailable"
+        return "unexpected_error"
+    if isinstance(error, NasaUnavailableError):
+        return "nasa_unavailable"
+    if isinstance(error, NasaConfigurationError):
+        return "configuration_error"
+    if isinstance(error, NasaDataError):
+        return "parse_error"
+    if isinstance(error, SQLAlchemyError):
+        return "db_error"
+    return "unexpected_error"
+
+
+def format_error_message(error: BaseException) -> str:
+    return f"{type(error).__name__}: {error}"[:ERROR_MESSAGE_LENGTH]
+
+
+def start_run(source: str, session_factory: SessionFactory = SessionLocal) -> int:
+    # rularea porneste imediat: requested_at = started_at
+    now = utc_now()
+    with session_factory() as session:
+        run = IngestionRun(source=source, status="running", requested_at=now, started_at=now)
+        session.add(run)
+        session.commit()
+        return run.id
+
+
+def _get_run(session: Session, run_id: int) -> IngestionRun:
+    run = session.get(IngestionRun, run_id)
+    if run is None:
+        raise LookupError(f"Ingestion run {run_id} does not exist")
+    return run
+
+
+def finish_run(run_id: int, fetched: int, result: SaveResult,
+               session_factory: SessionFactory = SessionLocal) -> None:
+    with session_factory() as session:
+        run = _get_run(session, run_id)
+        run.status = "succeeded"
+        run.finished_at = utc_now()
+        run.records_fetched = fetched
+        run.records_inserted = result.inserted
+        run.records_updated = result.updated
+        session.commit()
+
+
+def fail_run(run_id: int, error: BaseException,
+             session_factory: SessionFactory = SessionLocal) -> None:
+    with session_factory() as session:
+        run = _get_run(session, run_id)
+        run.status = "failed"
+        run.finished_at = utc_now()
+        run.error_type = classify_error(error)
+        run.error_message = format_error_message(error)
+        session.commit()
