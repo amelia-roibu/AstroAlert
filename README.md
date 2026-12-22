@@ -17,8 +17,8 @@ Platforma centralizează informații despre diferite fenomene astronomice. Utili
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual, evidența rulărilor (`ingestion_runs`), baza de date cu migrări, API-ul de consultare cu filtre, testele |
-| **Planificat local** | worker-ul care programează importurile, `outbox`, autentificarea, abonamentele, notificările, endpoint-urile de admin, `/health/ready`, logurile JSON, reîncercarea automată, interfața web |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual, evidența rulărilor (`ingestion_runs`), baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, testele |
+| **Planificat local** | worker-ul care programează importurile, `outbox`, autentificarea, abonamentele, notificările, endpoint-urile de admin, logurile JSON, reîncercarea automată, interfața web |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
 ## Pornire locală (Quick Start)
@@ -104,7 +104,7 @@ Un job se termină cu codul 0 la succes și 1 la eșec. Poate fi rulat din nou o
 uvicorn app.main:app --reload
 ```
 
-Documentația interactivă (Swagger) este la <http://127.0.0.1:8000/docs>, iar `http://127.0.0.1:8000/health` confirmă că API-ul a pornit. Exemple care pot fi deschise direct în browser:
+Documentația interactivă (Swagger) este la <http://127.0.0.1:8000/docs>, iar `http://127.0.0.1:8000/health/ready` confirmă că API-ul a pornit și că are acces la baza de date. Exemple care pot fi deschise direct în browser:
 
 | Endpoint | Exemplu |
 |---|---|
@@ -422,8 +422,7 @@ Rolurile vor fi definite ca *App Roles* în Entra și vor ajunge în token în c
 
 | Acțiune | Anonim | `User` | `Admin` | Identități de serviciu | Stadiu |
 |---|:-:|:-:|:-:|:-:|---|
-| `GET /`, `GET /health`, documentația API (`/docs`) | ✅ | ✅ | ✅ | – | implementat local |
-| `GET /health/ready` | ✅ | ✅ | ✅ | – | planificat local (#19) |
+| `GET /`, `GET /health`, `GET /health/ready`, documentația API (`/docs`) | ✅ | ✅ | ✅ | – | implementat local |
 | Citire evenimente (`GET /api/neo`, `/api/eclipses/solar`, `/api/eclipses/lunar`, `/api/meteor-showers`, `/api/solar-flares`, `/api/cmes`) | ✅ *(rate limiting planificat, #38)* | ✅ | ✅ | – | implementat local |
 | Creare / citire / modificare / ștergere abonamente **proprii** (`/api/subscriptions`) | ❌ | ✅ | ✅ | – | planificat local (#27) |
 | Abonamentele **altor** utilizatori | ❌ | ❌ | ✅ citire | – | planificat local (#27) |
@@ -448,7 +447,7 @@ Reguli de autorizare (regula 2 este deja respectată, celelalte sunt planificate
 
 ## 6. Observabilitate
 
-> **Stadiu: parțial implementat.** Local există tabela `ingestion_runs`, clasificarea erorilor și `/health`. Telemetria, metricile și alertele sunt țintă Azure.
+> **Stadiu: parțial implementat.** Local există tabela `ingestion_runs`, clasificarea erorilor, `/health` și `/health/ready`. Telemetria, metricile și alertele sunt țintă Azure.
 
 În Azure, toate componentele (API și Functions) vor trimite telemetria în **Application Insights**, prin OpenTelemetry / Azure Monitor. Un `operation_id` comun va lega rularea importului, mesajul din Service Bus și trimiterea emailului într-un singur trace end-to-end.
 
@@ -488,7 +487,7 @@ Alertele vor trimite email administratorului printr-un *Action Group*.
 
 ### 6.3 Diagnosticare și recuperare
 
-> **Stadiu: parțial implementat.** Local, după remedierea cauzei se rulează din nou `python -m app.jobs ingest <sursă>`; rularea suplimentară este sigură, pentru că importul este idempotent. Pașii de mai jos descriu forma finală: reîncercarea automată (#40), cererea de la admin (#26) și `/health/ready` (#19) sunt planificate local, iar alertele și Application Insights sunt țintă Azure.
+> **Stadiu: parțial implementat.** Local, după remedierea cauzei se rulează din nou `python -m app.jobs ingest <sursă>`; rularea suplimentară este sigură, pentru că importul este idempotent. Pașii de mai jos descriu forma finală: reîncercarea automată (#40) și cererea de la admin (#26) sunt planificate local, `/health/ready` este implementat, iar alertele și Application Insights sunt țintă Azure.
 
 1. Alerta indică sursa și `run_id`.
 2. Din `ingestion_runs` se vede tipul erorii. În Application Insights, trace-ul rulării arată apelul către NASA: URL fără cheie, cod de răspuns, durată.
@@ -504,7 +503,7 @@ Alertele vor trimite email administratorului printr-un *Action Group*.
    | order by timestamp desc
    ```
 4. **Recuperare.** Erorile temporare (`nasa_unavailable`, `nasa_rate_limited`) vor fi reîncercate automat cu exponential backoff. După remedierea unei erori permanente, adminul va putea cere o nouă rulare din `POST /api/admin/ingestion/{source}/run` (răspuns `202 Accepted`; rularea este preluată de procesul de import). Rularea suplimentară este sigură, pentru că importul este idempotent. Mesajele din dead-letter queue pot fi retrimise după remediere.
-5. **Health check-uri.** `/health` (liveness, implementat) verifică doar că API-ul pornește. `/health/ready` (readiness, planificat) va verifica și conexiunea la baza de date.
+5. **Health check-uri.** Ambele sunt implementate local. `/health` (liveness) verifică doar că API-ul pornește. `/health/ready` (readiness) face și o interogare simplă în baza de date: răspunde cu 200 dacă reușește și cu 503 dacă nu, iar detaliile erorii apar doar în log.
 
 ## 7. Tehnologii
 
