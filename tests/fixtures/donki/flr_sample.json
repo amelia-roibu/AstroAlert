@@ -1,0 +1,216 @@
+[
+ {
+  "flrID": "2012-03-07T00:00:00-FLR-001",
+  "catalog": "M2M_CATALOG",
+  "instruments": [
+   {
+    "displayName": "GOES15: SEM/XRS 1.0-8.0"
+   }
+  ],
+  "beginTime": "2012-03-07T00:02Z",
+  "peakTime": "2012-03-07T00:24Z",
+  "endTime": "2012-03-07T00:40Z",
+  "classType": "X5.4",
+  "sourceLocation": "N18E31",
+  "activeRegionNum": 11429,
+  "note": "",
+  "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/FLR/197/-1",
+  "linkedEvents": [
+   {
+    "activityID": "2012-03-07T00:36:00-CME-001"
+   },
+   {
+    "activityID": "2012-03-07T01:25:00-CME-001"
+   },
+   {
+    "activityID": "2012-03-07T01:44:00-SEP-001"
+   },
+   {
+    "activityID": "2012-03-07T04:05:00-SEP-001"
+   },
+   {
+    "activityID": "2012-03-07T05:00:00-SEP-001"
+   }
+  ],
+  "sentNotifications": [
+   {
+    "messageID": "20120307-AL-001",
+    "messageIssueTime": "2012-03-07T00:43Z",
+    "messageURL": "https://ccmc.gsfc.nasa.gov/DONKI/view/Alert/199/1"
+   }
+  ],
+  "submissionTime": "2013-07-22T19:59Z",
+  "versionId": 2
+ },
+ {
+  "flrID": "2021-10-07T13:17:00-FLR-001",
+  "catalog": "M2M_CATALOG",
+  "instruments": [
+   {
+    "displayName": "GOES-P: EXIS 1.0-8.0"
+   }
+  ],
+  "beginTime": "2021-10-07T13:17Z",
+  "peakTime": "2021-10-07T13:27Z",
+  "endTime": null,
+  "classType": "B2.6",
+  "sourceLocation": "S23W18",
+  "activeRegionNum": null,
+  "note": "Flare associated with an eruption that caused a CME.",
+  "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/FLR/17909/-1",
+  "linkedEvents": [
+   {
+    "activityID": "2021-10-07T14:24:00-CME-001"
+   }
+  ],
+  "sentNotifications": null,
+  "submissionTime": "2021-10-08T18:21Z",
+  "versionId": 1
+ },
+ {
+  "flrID": "2024-05-01T05:53:00-FLR-001",
+  "catalog": "M2M_CATALOG",
+  "instruments": [
+   {
+    "displayName": "GOES-P: EXIS 1.0-8.0"
+   }
+  ],
+  "beginTime": "2024-05-01T05:53Z",
+  "peakTime": "2024-05-01T06:57Z",
+  "endTime": "2024-05-01T07:35Z",
+  "classType": "C5.3",
+  "sourceLocation": "S15W76",
+  "activeRegionNum": 13657,
+  "note": "",
+  "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/FLR/36921/-1",
+  "linkedEvents": [
+   {
+    "activityID": "2024-05-01T06:36:00-CME-001"
+   }
+  ],
+  "sentNotifications": null,
+  "submissionTime": "2025-02-07T15:31Z",
+  "versionId": 1
+ },
+ {
+  "flrID": "2024-05-09T23:04:00-FLR-001",
+  "catalog": "M2M_CATALOG",
+  "instruments": [
+   {
+    "displayName": "GOES-P: EXIS 1.0-8.0"
+   }
+  ],
+  "beginTime": "2024-05-09T23:04Z",
+  "peakTime": "2024-05-09T23:08Z",
+  "endTime": "2024-05-09T23:13Z",
+  "classType": "M1.2",
+  "sourceLocation": "S11E89",
+  "activeRegionNum": null,
+  "note": "",
+  "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/FLR/30663/-1",
+  "linkedEvents": null,
+  "sentNotifications": null,
+  "submissionTime": "2024-05-10T00:05Z",
+  "versionId": 1
+ },
+ {
+  "flrID": "2024-05-14T16:46:00-FLR-001",
+  "catalog": "M2M_CATALOG",
+  "instruments": [
+   {
+    "displayName": "GOES-P: EXIS 1.0-8.0"
+   }
+  ],
+  "beginTime": "2024-05-14T16:46Z",
+  "peakTime": "2024-05-14T16:51Z",
+  "endTime": "2024-05-14T17:02Z",
+  "classType": "X8.7",
+  "sourceLocation": "S19W90",
+  "activeRegionNum": 13664,
+  "note": "AR 3664 is likely ~S19W96 at this time, but W90 used as we cannot determine this yet.",
+  "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/FLR/30849/-1",
+  "linkedEvents": [
+   {
+    "activityID": "2024-05-14T17:00:00-CME-001"
+   }
+  ],
+  "sentNotifications": [
+   {
+    "messageID": "20240514-AL-006",
+    "messageIssueTime": "2024-05-14T16:52Z",
+    "messageURL": "https://ccmc.gsfc.nasa.gov/DONKI/view/Alert/30850/1"
+   },
+   {
+    "messageID": "20240514-AL-007",
+    "messageIssueTime": "2024-05-14T17:00Z",
+    "messageURL": "https://ccmc.gsfc.nasa.gov/DONKI/view/Alert/30851/1"
+   }
+  ],
+  "submissionTime": "2024-05-14T17:13Z",
+  "versionId": 3
+ },
+ {
+  "flrID": "2017-09-06T11:53:00-FLR-001",
+  "catalog": "M2M_CATALOG",
+  "instruments": [
+   {
+    "displayName": "GOES15: SEM/XRS 1.0-8.0"
+   }
+  ],
+  "beginTime": "2017-09-06T11:53Z",
+  "peakTime": "2017-09-06T12:02Z",
+  "endTime": "2017-09-06T12:10Z",
+  "classType": "X9.3",
+  "sourceLocation": "S07W33",
+  "activeRegionNum": 12673,
+  "note": "This flare has an extended elevated flux tail beyond 12:10Z (the SWPC flare ending time), and the AIA images indicate signatures consistent with a CME.",
+  "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/FLR/13010/-1",
+  "linkedEvents": [
+   {
+    "activityID": "2017-09-06T12:24:00-CME-001"
+   },
+   {
+    "activityID": "2017-09-06T23:30:00-SEP-001"
+   }
+  ],
+  "sentNotifications": [
+   {
+    "messageID": "20170906-AL-003",
+    "messageIssueTime": "2017-09-06T12:04Z",
+    "messageURL": "https://ccmc.gsfc.nasa.gov/DONKI/view/Alert/13011/1"
+   },
+   {
+    "messageID": "20170906-AL-004",
+    "messageIssueTime": "2017-09-06T12:22Z",
+    "messageURL": "https://ccmc.gsfc.nasa.gov/DONKI/view/Alert/13012/1"
+   }
+  ],
+  "submissionTime": "2017-09-10T23:36Z",
+  "versionId": 4
+ },
+ {
+  "flrID": "2026-11-26T04:58:00-FLR-001",
+  "catalog": "M2M_CATALOG",
+  "instruments": [
+   {
+    "displayName": "GOES-P: EXIS 1.0-8.0"
+   }
+  ],
+  "beginTime": "2026-11-26T04:58Z",
+  "peakTime": "2026-11-26T05:07Z",
+  "endTime": "2026-11-26T05:10Z",
+  "classType": "B6.4",
+  "sourceLocation": "S12E90",
+  "activeRegionNum": 14584,
+  "note": "Active Region 14584 was numbered on 2026-11-27.",
+  "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/FLR/49783/-1",
+  "linkedEvents": [
+   {
+    "activityID": "2026-11-26T05:48:00-CME-001"
+   }
+  ],
+  "sentNotifications": null,
+  "submissionTime": "2026-11-27T18:21Z",
+  "versionId": 2
+ }
+]
