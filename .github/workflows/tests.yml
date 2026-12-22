@@ -1,0 +1,41 @@
+# testele si migrarile, rulate pe o masina curata la fiecare PR si pe main
+# (testele "network" nu ruleaza aici: pytest.ini le exclude implicit)
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Run the tests
+        run: pytest -q -W error
+
+      - name: Check the migrations on an empty database
+        env:
+          DATABASE_URL: sqlite:///${{ runner.temp }}/migrations.db
+        run: |
+          alembic heads
+          test "$(alembic heads | wc -l)" -eq 1
+          alembic upgrade head
+          alembic check
