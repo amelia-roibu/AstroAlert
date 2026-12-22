@@ -6,11 +6,12 @@ from datetime import date, time, datetime, timedelta
 from typing import Callable, TypeVar
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from app.models import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, MeteorShowerDetail, SolarFlareDetail,)
+from app.models import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, MeteorShowerDetail, SolarFlareDetail, CmeDetail,)
 from app.schemas.neo import NeoEvent
 from app.schemas.eclipse import EclipseEvent
 from app.schemas.meteor_shower import MeteorShowerEvent
 from app.schemas.solar_flare import SolarFlareEvent
+from app.schemas.cme import CmeEvent
 
 T = TypeVar("T")
 
@@ -458,6 +459,86 @@ def get_eclipse_events_from_db(db: Session, eclipse_type: str, year: int) -> lis
                         duration=detail.duration,
                         visibility_regions=detail.visibility_regions)
         for event, detail in results]
+
+
+def persist_cme_events(db: Session, events: list[CmeEvent]) -> SaveResult:
+    return retry_on_conflict(db, lambda: _persist_cme_events_once(db, events))
+
+def _persist_cme_events_once(db: Session, events: list[CmeEvent]) -> SaveResult:
+    # salveaza sau actualizeaza CME-urile intr-o singura tranzactie
+    if not events:
+        return SaveResult()
+
+    try:
+        new_event_ids: list[int] = []
+        updated = 0
+
+        for cme in events:
+            astronomical_event = (db.query(AstronomicalEvent)
+                                    .filter_by(source=cme.source,
+                                               external_id=cme.id)
+                                    .first())
+            is_new = astronomical_event is None
+            changed = False
+            start_date = datetime.combine(cme.start_time.date(), time.min)
+
+            if is_new:
+                astronomical_event = AstronomicalEvent(event_type="CME",
+                                                        external_id=cme.id,
+                                                        name=cme.name,
+                                                        source=cme.source,
+                                                        start_date=start_date,
+                                                        end_date=None,)
+                db.add(astronomical_event)
+
+            else:
+                changed = _apply(astronomical_event,
+                                 event_type="CME",
+                                 name=cme.name,
+                                 start_date=start_date,
+                                 end_date=None)
+
+            db.flush()
+
+            detail_values = dict(start_time=cme.start_time,
+                                 speed_km_s=cme.speed_km_s,
+                                 half_angle_deg=cme.half_angle_deg,
+                                 cme_type=cme.cme_type,
+                                 analysis_feature_code=cme.analysis_feature_code,
+                                 analysis_submission_time=cme.analysis_submission_time,
+                                 earth_impact=cme.earth_impact,
+                                 earth_arrival_time=cme.earth_arrival_time,
+                                 earth_impact_model_completion_time=cme.earth_impact_model_completion_time,
+                                 earth_impact_simulation_id=cme.earth_impact_simulation_id,
+                                 earth_impact_simulation_au=cme.earth_impact_simulation_au,
+                                 earth_impact_feature_code=cme.earth_impact_feature_code)
+
+            detail = (db.query(CmeDetail)
+                        .filter_by(event_id=astronomical_event.id)
+                        .first())
+
+            if detail is None:
+                db.add(CmeDetail(event_id=astronomical_event.id, **detail_values))
+                changed = True
+
+            else:
+                changed |= _apply(detail, **detail_values)
+
+            db.flush()
+
+            if is_new:
+                new_event_ids.append(astronomical_event.id)
+            elif changed:
+                updated += 1
+
+        db.commit()
+        return SaveResult(inserted=len(new_event_ids),
+                          updated=updated,
+                          new_event_ids=tuple(new_event_ids))
+
+    except Exception:
+        db.rollback()
+        raise
 
 
 def get_solar_flare_events_from_db(db: Session, start_date: date, end_date: date) -> list[SolarFlareEvent]:

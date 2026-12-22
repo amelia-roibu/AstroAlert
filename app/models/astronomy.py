@@ -36,6 +36,7 @@ class AstronomicalEvent(Base):
     eclipse_detail: Mapped["EclipseDetail | None"] = relationship(back_populates="event", uselist=False,)
     meteor_shower_detail: Mapped["MeteorShowerDetail | None"] = relationship(back_populates="event", uselist=False,)
     solar_flare_detail: Mapped["SolarFlareDetail | None"] = relationship(back_populates="event", uselist=False,)
+    cme_detail: Mapped["CmeDetail | None"] = relationship(back_populates="event", uselist=False,)
 
     __table_args__ = (UniqueConstraint("source", "external_id", name="uq_event_source_external_id"),)
 
@@ -112,3 +113,25 @@ class SolarFlareDetail(Base):
     active_region: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     event: Mapped["AstronomicalEvent"] = relationship(back_populates="solar_flare_detail",)
+
+
+class CmeDetail(Base):
+    __tablename__ = "cme_details"
+
+    event_id: Mapped[int] = mapped_column(ForeignKey("astronomical_events.id"), primary_key=True,)
+
+    # momentele sunt UTC naive
+    start_time: Mapped[datetime] = mapped_column(DateTime)
+    speed_km_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+    half_angle_deg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cme_type: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    analysis_feature_code: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    analysis_submission_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    earth_impact: Mapped[str] = mapped_column(String(20))
+    earth_arrival_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    earth_impact_model_completion_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    earth_impact_simulation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    earth_impact_simulation_au: Mapped[float | None] = mapped_column(Float, nullable=True)
+    earth_impact_feature_code: Mapped[str | None] = mapped_column(String(4), nullable=True)
+
+    event: Mapped["AstronomicalEvent"] = relationship(back_populates="cme_detail",)
