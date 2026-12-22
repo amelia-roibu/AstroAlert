@@ -20,9 +20,12 @@ SOURCE = "neo"
 
 def run(session_factory: SessionFactory = SessionLocal,
         start_date: date | None = None,
-        api_key: str | None = NASA_API_KEY) -> int:
+        api_key: str | None = NASA_API_KEY,
+        run_id: int | None = None) -> int:
     # returneaza id-ul rularii; la orice eroare o marcheaza "failed" si o re-ridica
-    run_id = start_run(SOURCE, session_factory)
+    # run_id = o rulare deja preluata de worker; altfel se creeaza una noua
+    if run_id is None:
+        run_id = start_run(SOURCE, session_factory)
     try:
         events = fetch_neo_feed(start_date or utc_today(), api_key)
         # sesiunea importului e separata de cele folosite pentru evidenta rularii

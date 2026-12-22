@@ -20,9 +20,12 @@ MAX_DAYS = 60
 
 
 def run(session_factory: SessionFactory = SessionLocal,
-        days: int = DONKI_LOOKBACK_DAYS) -> int:
+        days: int = DONKI_LOOKBACK_DAYS,
+        run_id: int | None = None) -> int:
     # returneaza id-ul rularii; la orice eroare o marcheaza "failed" si o re-ridica
-    run_id = start_run(SOURCE, session_factory)
+    # run_id = o rulare deja preluata de worker; altfel se creeaza una noua
+    if run_id is None:
+        run_id = start_run(SOURCE, session_factory)
     try:
         # validarea e in try, ca rularea sa fie inregistrata ca esuata, fara cerere HTTP
         if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_DAYS:

@@ -16,9 +16,12 @@ logger = logging.getLogger(__name__)
 SOURCE = "eclipses"
 
 
-def run(session_factory: SessionFactory = SessionLocal) -> int:
+def run(session_factory: SessionFactory = SessionLocal,
+        run_id: int | None = None) -> int:
     # returneaza id-ul rularii; la orice eroare o marcheaza "failed" si o re-ridica
-    run_id = start_run(SOURCE, session_factory)
+    # run_id = o rulare deja preluata de worker; altfel se creeaza una noua
+    if run_id is None:
+        run_id = start_run(SOURCE, session_factory)
     try:
         # descarcam intai toate paginile: daca una esueaza, nu se salveaza nimic
         events: list[EclipseEvent] = []
