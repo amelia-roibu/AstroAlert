@@ -9,6 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import app.services.nasa as nasa
+import app.services.nasa_donki as nasa_donki
 import app.services.nasa_eclipses as nasa_eclipses
 from app.database.connection import Base, get_db
 from app.main import app
@@ -45,6 +46,7 @@ def test_every_get_endpoint_works_without_contacting_nasa(tmp_path, monkeypatch)
 
     monkeypatch.setattr(nasa.httpx, "Client", forbidden)
     monkeypatch.setattr(nasa_eclipses.httpx, "Client", forbidden)
+    monkeypatch.setattr(nasa_donki.httpx, "Client", forbidden)
 
     engine = create_engine(f"sqlite:///{tmp_path / 'readonly.db'}")
     Base.metadata.create_all(bind=engine)
@@ -59,7 +61,7 @@ def test_every_get_endpoint_works_without_contacting_nasa(tmp_path, monkeypatch)
         client = TestClient(app)
         paths = get_endpoints()
         assert {"/", "/health", "/api/neo", "/api/eclipses/solar", "/api/eclipses/lunar",
-                "/api/meteor-showers"} <= set(paths)
+                "/api/meteor-showers", "/api/solar-flares"} <= set(paths)
         for path in paths:
             # endpoint-urile pe an au parametrul year obligatoriu
             query = "?year=2024" if path.startswith(("/api/eclipses", "/api/meteor-showers")) else ""
