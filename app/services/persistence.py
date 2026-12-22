@@ -6,10 +6,11 @@ from datetime import date, time, datetime, timedelta
 from typing import Callable, TypeVar
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from app.models import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, MeteorShowerDetail,)
+from app.models import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, MeteorShowerDetail, SolarFlareDetail,)
 from app.schemas.neo import NeoEvent
 from app.schemas.eclipse import EclipseEvent
 from app.schemas.meteor_shower import MeteorShowerEvent
+from app.schemas.solar_flare import SolarFlareEvent
 
 T = TypeVar("T")
 
@@ -284,6 +285,81 @@ def _persist_meteor_shower_events_once(db: Session, events: list[MeteorShowerEve
 
             if detail is None:
                 db.add(MeteorShowerDetail(event_id=astronomical_event.id, **detail_values))
+                changed = True
+
+            else:
+                changed |= _apply(detail, **detail_values)
+
+            db.flush()
+
+            if is_new:
+                new_event_ids.append(astronomical_event.id)
+            elif changed:
+                updated += 1
+
+        db.commit()
+        return SaveResult(inserted=len(new_event_ids),
+                          updated=updated,
+                          new_event_ids=tuple(new_event_ids))
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+def persist_solar_flare_events(db: Session, events: list[SolarFlareEvent]) -> SaveResult:
+    return retry_on_conflict(db, lambda: _persist_solar_flare_events_once(db, events))
+
+def _persist_solar_flare_events_once(db: Session, events: list[SolarFlareEvent]) -> SaveResult:
+    # salveaza sau actualizeaza flare-urile solare intr-o singura tranzactie
+    if not events:
+        return SaveResult()
+
+    try:
+        new_event_ids: list[int] = []
+        updated = 0
+
+        for flare in events:
+            astronomical_event = (db.query(AstronomicalEvent)
+                                    .filter_by(source=flare.source,
+                                               external_id=flare.id)
+                                    .first())
+            is_new = astronomical_event is None
+            changed = False
+            start_date = datetime.combine(flare.begin_time.date(), time.min)
+
+            if is_new:
+                astronomical_event = AstronomicalEvent(event_type="SOLAR_FLARE",
+                                                        external_id=flare.id,
+                                                        name=flare.name,
+                                                        source=flare.source,
+                                                        start_date=start_date,
+                                                        end_date=None,)
+                db.add(astronomical_event)
+
+            else:
+                changed = _apply(astronomical_event,
+                                 event_type="SOLAR_FLARE",
+                                 name=flare.name,
+                                 start_date=start_date,
+                                 end_date=None)
+
+            db.flush()
+
+            detail_values = dict(class_type=flare.class_type,
+                                 class_letter=flare.class_letter,
+                                 class_magnitude=flare.class_magnitude,
+                                 begin_time=flare.begin_time,
+                                 peak_time=flare.peak_time,
+                                 end_time=flare.end_time,
+                                 active_region=flare.active_region)
+
+            detail = (db.query(SolarFlareDetail)
+                        .filter_by(event_id=astronomical_event.id)
+                        .first())
+
+            if detail is None:
+                db.add(SolarFlareDetail(event_id=astronomical_event.id, **detail_values))
                 changed = True
 
             else:

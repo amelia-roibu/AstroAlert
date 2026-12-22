@@ -35,6 +35,7 @@ class AstronomicalEvent(Base):
 
     eclipse_detail: Mapped["EclipseDetail | None"] = relationship(back_populates="event", uselist=False,)
     meteor_shower_detail: Mapped["MeteorShowerDetail | None"] = relationship(back_populates="event", uselist=False,)
+    solar_flare_detail: Mapped["SolarFlareDetail | None"] = relationship(back_populates="event", uselist=False,)
 
     __table_args__ = (UniqueConstraint("source", "external_id", name="uq_event_source_external_id"),)
 
@@ -93,3 +94,21 @@ class MeteorShowerDetail(Base):
     dataset_edition: Mapped[str] = mapped_column(String(20))
 
     event: Mapped["AstronomicalEvent"] = relationship(back_populates="meteor_shower_detail",)
+
+
+class SolarFlareDetail(Base):
+    __tablename__ = "solar_flare_details"
+
+    event_id: Mapped[int] = mapped_column(ForeignKey("astronomical_events.id"), primary_key=True,)
+
+    # clasa exact ca in DONKI (ex. "X8.7"), plus litera si magnitudinea separat
+    class_type: Mapped[str] = mapped_column(String(10))
+    class_letter: Mapped[str] = mapped_column(String(1))
+    class_magnitude: Mapped[float] = mapped_column(Float)
+    # momentele sunt UTC naive
+    begin_time: Mapped[datetime] = mapped_column(DateTime)
+    peak_time: Mapped[datetime] = mapped_column(DateTime)
+    end_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    active_region: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    event: Mapped["AstronomicalEvent"] = relationship(back_populates="solar_flare_detail",)
