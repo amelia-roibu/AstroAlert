@@ -61,7 +61,7 @@ def test_every_get_endpoint_works_without_contacting_nasa(tmp_path, monkeypatch)
         client = TestClient(app)
         paths = get_endpoints()
         assert {"/", "/health", "/api/neo", "/api/eclipses/solar", "/api/eclipses/lunar",
-                "/api/meteor-showers", "/api/solar-flares"} <= set(paths)
+                "/api/meteor-showers", "/api/solar-flares", "/api/cmes"} <= set(paths)
         for path in paths:
             # endpoint-urile pe an au parametrul year obligatoriu
             query = "?year=2024" if path.startswith(("/api/eclipses", "/api/meteor-showers")) else ""

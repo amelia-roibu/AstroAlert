@@ -19,7 +19,7 @@ Platforma integrează următoarele categorii de evenimente astronomice:
 - **Eclipse solare și lunare** *(implementat)*: evenimentele din cataloagele NASA, cu tipul eclipsei, magnitudinea, seria Saros, durata și regiunile de vizibilitate.
 - **Ploi de meteoriți** *(implementat)*: cele nouă ploi principale din calendarul IMO (International Meteor Organization), cu perioada de activitate, maximul nominal prezis și rata orară (ZHR) (sursa: set de date fix în `app/data/meteor_showers.json`).
 - **Explozii solare (solar flares)** *(implementat)*: clasa (A, B, C, M, X), începutul, maximul, sfârșitul și regiunea activă (sursa: NASA DONKI).
-- **Ejecții coronale de masă (CME)** *(planificat)*: fenomene solare preluate tot din NASA DONKI.
+- **Ejecții coronale de masă (CME)** *(implementat)*: momentul începerii, viteza, unghiul, tipul de viteză și impactul cu Pământul estimat de modelul WSA-ENLIL (sursa: NASA DONKI).
 - **Abonamente și notificări** *(planificat)*: utilizatorul autentificat își definește reguli de alertă. Primește un email când apare un eveniment nou care le respectă (NEO, DONKI) sau o reamintire cu câteva zile înaintea unui eveniment previzibil (eclipse, ploi de meteoriți).
 
 **Limitări cunoscute ale sursei NeoWs** (verificate prin comparație cu JPL Close-Approach Data, decembrie 2026):
@@ -34,6 +34,35 @@ Platforma integrează următoarele categorii de evenimente astronomice:
 - O cerere DONKI acoperă cel mult 60 de zile. Jobul importă ultimele 30 de zile, inclusiv ziua curentă UTC (configurabil prin `DONKI_LOOKBACK_DAYS`, între 1 și 60). Corecțiile făcute de DONKI pentru zile mai vechi decât fereastra nu mai sunt preluate.
 - Sfârșitul exploziei (`end_time`) și regiunea activă (`active_region`) pot lipsi. Aplicația le păstrează atunci goale.
 
+**Ejecții coronale de masă (CME) din DONKI: ce se păstrează și cum** (date verificate în decembrie 2026):
+
+- **Limitări.** Aceleași ca la exploziile solare: DONKI este o bază de date de cercetare, nu sursa oficială, iar jobul `cmes` importă doar ultimele 30 de zile (`DONKI_LOOKBACK_DAYS`, între 1 și 60). DONKI își revizuiește analizele și simulările, deci valorile unui CME se pot schimba de la un import la altul. Rezultatele WSA-ENLIL din DONKI sunt estimări de model, produse de cercetare preliminare publicate de NASA prin CCMC și Moon to Mars Space Weather Analysis Office, nu prognoze operaționale garantate. Sursa oficială a guvernului SUA pentru prognozele de vreme spațială este NOAA Space Weather Prediction Center (SWPC).
+- **Tipul de viteză (SCORE).** `cme_type` este valoarea `type` din analiza DONKI aleasă, păstrată exact. Aplicația nu o recalculează din viteză. Semnificațiile claselor, după FAQ-ul CCMC (Evans et al., 2013, *Space Weather* 11, 333–334):
+
+  | Tip | Nume | Viteză |
+  |---|---|---|
+  | S | – | sub 500 km/s |
+  | C | Common | 500–999 km/s |
+  | O | Occasional | 1000–1999 km/s |
+  | R | Rare | 2000–2999 km/s |
+  | ER | Extremely Rare | peste 3000 km/s |
+
+  Pentru orice viteză, inclusiv una aflată la limita dintre clase, tipul trimis de DONKI rămâne cel valabil.
+- **Analiza reprezentativă** (regulă internă AstroAlert). Un CME poate avea mai multe analize. Contează doar cele care au un link numeric `/CMEAnalysis/{n}/` și un moment de trimitere valid. Analizele identice care apar de mai multe ori se păstrează o dată. Un ID care apare cu conținut diferit este exclus complet și se scrie în log `DONKI duplicate conflict: CME <id> CMEAnalysis <n> excluded`, fără ca importul să se oprească. Dintre analizele rămase se alege, în această ordine: cea marcată *most accurate*, apoi cea pentru marginea frontală (`LE`), apoi cea trimisă cel mai recent, apoi ID-ul cel mai mare. Viteza, unghiul, tipul, `analysis_feature_code` și `analysis_submission_time` vin din această analiză. Fără nicio analiză validă, aceste câmpuri rămân goale.
+- **Simularea WSA-ENLIL folosită pentru Pământ** (regulă internă AstroAlert, bazată pe datele observate; nu este o convenție CCMC). Se iau simulările din toate analizele rămase, deduplicate la fel. O simulare poate fi aleasă doar dacă este completă: are momentul finalizării, un ID numeric, valoarea `au` numerică, indicatorii `isEarthGB` și `isEarthMinorImpact` și câmpul `estimatedShockArrivalTime` (gol sau un moment valid). Câmpul `au` are în datele observate valorile 2.0 și 5.5. Fiecare CME modelat avea o simulare cu 2.0, iar simulările cu 5.5 dădeau același rezultat pentru Pământ. De aceea au prioritate simulările complete cu `au` = 2.0. Fără ele se ia `au` cel mai mic. În ambele cazuri se alege apoi simularea finalizată cel mai recent, apoi ID-ul cel mai mare.
+- **Starea impactului cu Pământul** (`earth_impact`) și valoarea derivată `earth_impact_predicted`, care nu este salvată în baza de date:
+
+  | `earth_impact` | Când | `earth_impact_predicted` |
+  |---|---|---|
+  | `not_modeled` | nicio analiză nu are simulări | `null` |
+  | `incomplete` | există simulări, dar niciuna completă | `null` |
+  | `none_or_little` | simulare completă, fără sosire estimată și fără indicatori | `false` |
+  | `glancing_blow` | `isEarthGB` adevărat (are prioritate) | `true` |
+  | `minor_impact` | `isEarthMinorImpact` adevărat | `true` |
+  | `impact` | sosire estimată, fără indicatori | `true` |
+
+  `none_or_little` este o etichetă internă AstroAlert, nu o valoare DONKI. `null` înseamnă că nu există o predicție utilizabilă, nu că impactul este exclus. Cu simularea aleasă se salvează și proveniența ei: `earth_arrival_time`, `earth_impact_model_completion_time`, `earth_impact_simulation_id`, `earth_impact_simulation_au` și `earth_impact_feature_code`.
+
 ## 3. Arhitectura
 
 ### 3.1 Stadiul actual
@@ -47,7 +76,7 @@ Backend-ul este scris în **Python / FastAPI** și are o structură pe straturi:
 | Date | modele SQLAlchemy și migrări Alembic | `app/models/`, `migrations/` |
 | Contracte | scheme Pydantic pentru request/response | `app/schemas/` |
 
-Modelul de date are o tabelă centrală `astronomical_events`. Detaliile specifice fiecărui tip de eveniment sunt în tabele 1:1 (`neo_approaches`, `eclipse_details`, `meteor_shower_details`, `solar_flare_details`), așa că un tip nou de eveniment se adaugă fără să modifice structura existentă. Local se folosește SQLite, iar testarea se face cu pytest, cu apelurile către NASA simulate (mock).
+Modelul de date are o tabelă centrală `astronomical_events`. Detaliile specifice fiecărui tip de eveniment sunt în tabele 1:1 (`neo_approaches`, `eclipse_details`, `meteor_shower_details`, `solar_flare_details`, `cme_details`), așa că un tip nou de eveniment se adaugă fără să modifice structura existentă. Local se folosește SQLite, iar testarea se face cu pytest, cu apelurile către NASA simulate (mock).
 
 În prezent importul este făcut de joburi rulate manual (`python -m app.jobs ingest <sursă>`), iar API-ul citește doar din baza de date. Arhitectura țintă de mai jos rulează aceleași joburi **periodic și separat de API**. Astfel, timpul de răspuns al API-ului nu mai depinde de NASA, iar notificările pot fi trimise fără ca vreun utilizator să facă o cerere.
 
@@ -138,12 +167,12 @@ Tabele noi față de modelul actual:
 - **Surse de date:**
   - NEO: NASA NeoWs;
   - eclipse: toate cataloagele NASA pentru 2011–2050, reîmprospătate lunar;
-  - DONKI: explozii solare (FLR) și ejecții coronale (CME). Datele vin de pe serverul CCMC (`https://ccmc.gsfc.nasa.gov/DONKI-API/get`, configurabil prin `DONKI_BASE_URL`), care nu cere cheie API. Exploziile solare sunt importate de jobul `solar-flares`;
+  - DONKI: explozii solare (FLR) și ejecții coronale (CME). Datele vin de pe serverul CCMC (`https://ccmc.gsfc.nasa.gov/DONKI-API/get`, configurabil prin `DONKI_BASE_URL`), care nu cere cheie API. Exploziile solare sunt importate de jobul `solar-flares`, iar CME de jobul `cmes`;
   - ploi de meteoriți: un set de date fix, bazat pe *IMO Meteor Shower Calendar 2026* (tabelul 5). Maximul anual este calculat din longitudinea solară publicată și este un maxim nominal prezis; ZHR este rata tipică la maxim. Ani suportați: 2011–2050, ca la eclipse.
 - **Contractul API:**
   - `GET /api/neo` primește `start_date` și `end_date` și citește doar din baza de date (contractul țintă din secțiunea 4.3);
   - eclipsele și ploile de meteoriți acceptă anii 2011–2050;
-  - `GET /api/solar-flares` primește un interval de date între 2010-01-01 și 2100-12-31 (secțiunea 4.3);
+  - `GET /api/solar-flares` și `GET /api/cmes` primesc un interval de date între 2010-01-01 și 2100-12-31 (secțiunea 4.3);
   - răspunsurile păstrează formatul `total_events` / `matched_events` / `events`.
 - **Interfața web** este minimală, în `web/` (React + Vite + TypeScript), găzduită în Azure Static Web Apps. Interfața și emailurile sunt în engleză.
 
@@ -223,7 +252,7 @@ sequenceDiagram
 
 ### 4.3 Consultarea evenimentelor
 
-`GET /api/neo`, `GET /api/eclipses/{solar|lunar}`, `GET /api/meteor-showers` și `GET /api/solar-flares` citesc din Azure SQL și aplică filtrele existente (`app/services/filtering.py`). Aceste endpoint-uri nu mai apelează sursele externe, deci timpul de răspuns nu depinde de disponibilitatea lor.
+`GET /api/neo`, `GET /api/eclipses/{solar|lunar}`, `GET /api/meteor-showers`, `GET /api/solar-flares` și `GET /api/cmes` citesc din Azure SQL și aplică filtrele existente (`app/services/filtering.py`). Aceste endpoint-uri nu mai apelează sursele externe, deci timpul de răspuns nu depinde de disponibilitatea lor.
 
 **Contractul `GET /api/neo`, înainte și după trecerea la citirea din baza de date (issue #18):**
 
@@ -241,6 +270,14 @@ Limitările sursei NeoWs din secțiunea 2 rămân valabile, pentru că jobul de 
 - Intervalul nu este limitat la 60 de zile. Limita de 60 de zile se aplică doar cererilor către DONKI, la import.
 - `min_class` păstrează exploziile cel puțin la fel de puternice ca pragul dat, inclusiv pragul. Valoarea este o literă (A, B, C, M, X) urmată, opțional, de o magnitudine pozitivă: `M`, `M1` și `M1.0` sunt echivalente, iar literele mici sunt acceptate. Clasele se compară după flux: fiecare literă este de 10 ori mai puternică decât precedenta, deci M10.0 este egal cu X1.0, iar `min_class=X` include și o explozie M10.0. Orice altă valoare dă 422.
 - Exploziile sunt ordonate după momentul începerii. Răspunsul are formatul `start_date` / `end_date` / `total_events` / `matched_events` / `events`.
+
+**Contractul `GET /api/cmes`:**
+
+- Citește doar CME deja salvate în baza de date de jobul `cmes`. Nu contactează DONKI.
+- `start_date` și `end_date` au exact regulile de la `GET /api/solar-flares`: zile UTC incluse, între 2010-01-01 și 2100-12-31, implicit ultimele 30 de zile, fără limita de 60 de zile a importului. `end_date` înainte de `start_date` sau o dată în afara limitelor dă 422.
+- `min_speed_km_s` (≥ 0, inclusiv) păstrează CME cu viteza cel puțin egală cu pragul. Viteza este cea din analiza reprezentativă. CME fără viteză apar doar când filtrul lipsește. O valoare negativă sau nenumerică dă 422.
+- Fiecare eveniment are câmpurile comune (`id`, `name`, `event_date`, `source`), toate coloanele din `cme_details` (`start_time`, `speed_km_s`, `half_angle_deg`, `cme_type`, `analysis_feature_code`, `analysis_submission_time`, `earth_impact`, `earth_arrival_time`, `earth_impact_model_completion_time`, `earth_impact_simulation_id`, `earth_impact_simulation_au`, `earth_impact_feature_code`) și `earth_impact_predicted` (secțiunea 2). Câmpurile necunoscute sunt `null`.
+- CME sunt ordonate după `start_time`, apoi după `id`. `total_events` numără CME din interval înainte de filtru, iar `matched_events` pe cele rămase după filtru.
 
 ## 5. Autentificare și autorizare
 

@@ -1,5 +1,5 @@
-from datetime import datetime
-from pydantic import Field, computed_field
+from datetime import date, datetime
+from pydantic import BaseModel, Field, computed_field
 from app.schemas.common import AstronomicalEventBase
 
 
@@ -23,3 +23,11 @@ class CmeEvent(AstronomicalEventBase):
         if self.earth_impact in ("not_modeled", "incomplete"):
             return None
         return self.earth_impact != "none_or_little"
+
+
+class CmeListResponse(BaseModel):
+    start_date: date = Field(description="First day of the resolved range (UTC date)")
+    end_date: date = Field(description="Last day of the resolved range, inclusive (UTC date)")
+    total_events: int = Field(description="CMEs stored for the range, before filters")
+    matched_events: int = Field(description="CMEs remaining after filters")
+    events: list[CmeEvent]
