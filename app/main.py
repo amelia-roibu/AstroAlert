@@ -1,12 +1,20 @@
 # aici integram HTTP endpoints si API layer
 # adica va conecta componentele la endpoint-urile API
 
-from fastapi import FastAPI
+import logging
+
+from fastapi import Depends, FastAPI, HTTPException
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+from app.database.connection import get_db
 from app.routers.neo import router as neo_router
 from app.routers.eclipses import router as eclipses_router
 from app.routers.meteor_showers import router as meteor_showers_router
 from app.routers.solar_flares import router as solar_flares_router
 from app.routers.cmes import router as cmes_router
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI( title="AstroAlert",
                description="Astronomical Event Monitoring Platform",
@@ -27,3 +35,14 @@ def health_check():
     return {"status": "healthy",
             "application": "AstroAlert",
             "version": "0.1.0"}
+
+# /health spune doar ca API-ul a pornit; /health/ready verifica si baza de date
+@app.get("/health/ready", responses={503: {"description": "The database is not available"}})
+def readiness_check(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError as error:
+        logger.exception("Readiness check failed")
+        raise HTTPException(status_code=503,
+                            detail="Database is not available") from error
+    return {"status": "ready"}
