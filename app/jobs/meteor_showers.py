@@ -18,9 +18,12 @@ SOURCE = "meteor-showers"
 
 def run(session_factory: SessionFactory = SessionLocal,
         first_year: int = FIRST_SUPPORTED_YEAR,
-        last_year: int = LAST_SUPPORTED_YEAR) -> int:
+        last_year: int = LAST_SUPPORTED_YEAR,
+        run_id: int | None = None) -> int:
     # returneaza id-ul rularii; la orice eroare o marcheaza "failed" si o re-ridica
-    run_id = start_run(SOURCE, session_factory)
+    # run_id = o rulare deja preluata de worker; altfel se creeaza una noua
+    if run_id is None:
+        run_id = start_run(SOURCE, session_factory)
     try:
         if not (FIRST_SUPPORTED_YEAR <= first_year <= last_year <= LAST_SUPPORTED_YEAR):
             raise ValueError(f"Invalid year range {first_year}-{last_year}; "

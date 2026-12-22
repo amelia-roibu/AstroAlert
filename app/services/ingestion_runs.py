@@ -6,6 +6,7 @@
 from datetime import UTC, datetime
 from typing import Callable, Literal
 
+from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -61,6 +62,38 @@ def start_run(source: str, session_factory: SessionFactory = SessionLocal) -> in
         session.add(run)
         session.commit()
         return run.id
+
+
+def claim_requested_run(session_factory: SessionFactory = SessionLocal) -> tuple[int, str] | None:
+    # preia cea mai veche cerere si returneaza (id, source); None = nu exista cereri
+    # UPDATE-ul conditionat de status e atomic: daca alt worker a preluat intre timp
+    # cererea, modificam 0 randuri si trecem la urmatoarea
+    while True:
+        with session_factory() as session:
+            requested = session.execute(select(IngestionRun.id, IngestionRun.source)
+                                        .where(IngestionRun.status == "requested")
+                                        .order_by(IngestionRun.requested_at, IngestionRun.id)
+                                        .limit(1)).first()
+            if requested is None:
+                return None
+            claimed = session.execute(update(IngestionRun)
+                                      .where(IngestionRun.id == requested.id,
+                                             IngestionRun.status == "requested")
+                                      .values(status="running", started_at=utc_now()))
+            session.commit()
+            if claimed.rowcount == 1:
+                return requested.id, requested.source
+
+
+def has_successful_run_since(source: str, since: datetime,
+                             session_factory: SessionFactory = SessionLocal) -> bool:
+    # conteaza momentul inceperii: el decide ce zile a descarcat importul
+    with session_factory() as session:
+        return session.execute(select(IngestionRun.id)
+                               .where(IngestionRun.source == source,
+                                      IngestionRun.status == "succeeded",
+                                      IngestionRun.started_at >= since)
+                               .limit(1)).first() is not None
 
 
 def _get_run(session: Session, run_id: int) -> IngestionRun:

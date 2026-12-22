@@ -8,6 +8,7 @@ sqlalchemy==2.1.8
 alembic==1.20.1
 pydantic==2.14.3
 beautifulsoup4==4.15.0
+APScheduler==3.11.4
 
 # dependenta indirecta (adusa de fastapi), fixata la versiunea testata:
 # de la 1.46.0, fastapi 0.162.4 genereaza un DeprecationWarning la import

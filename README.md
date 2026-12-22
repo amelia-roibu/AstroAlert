@@ -17,8 +17,8 @@ Platforma centralizează informații despre diferite fenomene astronomice. Utili
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual, evidența rulărilor (`ingestion_runs`), baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, testele |
-| **Planificat local** | worker-ul care programează importurile, `outbox`, autentificarea, abonamentele, notificările, endpoint-urile de admin, logurile JSON, reîncercarea automată, interfața web |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, testele |
+| **Planificat local** | `outbox`, autentificarea, abonamentele, notificările, endpoint-urile de admin, logurile JSON, reîncercarea automată, interfața web |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
 ## Pornire locală (Quick Start)
@@ -95,6 +95,22 @@ python -m app.jobs ingest cmes
 | `cmes` | ultimele `DONKI_LOOKBACK_DAYS` zile | da | nu |
 
 Un job se termină cu codul 0 la succes și 1 la eșec. Poate fi rulat din nou oricând: evenimentele existente sunt actualizate, nu duplicate.
+
+**Importuri programate.** În locul comenzilor de mai sus se poate porni worker-ul local, într-un terminal separat de API:
+
+```bash
+python -m app.worker
+```
+
+| Sursă | Program (UTC) |
+|---|---|
+| `neo` | zilnic, la 06:00 |
+| `solar-flares` | la 00:15, 06:15, 12:15 și 18:15 |
+| `cmes` | la 00:30, 06:30, 12:30 și 18:30 |
+| `eclipses` | pe 1 ale lunii, la 05:00 |
+| `meteor-showers` | pe 1 ianuarie, la 04:00 |
+
+La pornire, worker-ul rulează o dată fiecare sursă care nu are încă un import reușit în perioada curentă (ziua, intervalul de 6 ore, luna sau anul, în UTC). Contează și importurile făcute din linia de comandă. La fiecare 30 de secunde preia și cererile cu starea `requested` din `ingestion_runs`. Importurile rulează pe rând, iar unul eșuat este înregistrat și nu oprește worker-ul. Oprirea se face cu Ctrl+C, după ce se termină importul în curs. Este suficient un singur worker: doi porniți simultan ar repeta importurile programate, fără să dubleze datele.
 
 **Demonstrație fără internet.** După ce joburile au rulat o dată, API-ul funcționează fără internet și fără cheie, din baza salvată. Pe o bază nouă, fără internet, se poate importa `meteor-showers`.
 
@@ -194,7 +210,7 @@ Backend-ul este scris în **Python / FastAPI** și are o structură pe straturi:
 
 Modelul de date are o tabelă centrală `astronomical_events`. Detaliile specifice fiecărui tip de eveniment sunt în tabele 1:1 (`neo_approaches`, `eclipse_details`, `meteor_shower_details`, `solar_flare_details`, `cme_details`), așa că un tip nou de eveniment se adaugă fără să modifice structura existentă. Local se folosește SQLite, iar testarea se face cu pytest, cu apelurile către NASA simulate (mock).
 
-În prezent importul este făcut de joburi rulate manual (`python -m app.jobs ingest <sursă>`), iar API-ul citește doar din baza de date. Arhitectura țintă de mai jos rulează aceleași joburi **periodic și separat de API**. Astfel, timpul de răspuns al API-ului nu mai depinde de NASA, iar notificările pot fi trimise fără ca vreun utilizator să facă o cerere.
+În prezent importul este făcut de joburi rulate manual (`python -m app.jobs ingest <sursă>`) sau programate de worker-ul local (`python -m app.worker`), iar API-ul citește doar din baza de date. Arhitectura țintă de mai jos rulează aceleași joburi tot **periodic și separat de API**, în Azure Functions. Astfel, timpul de răspuns al API-ului nu mai depinde de NASA, iar notificările pot fi trimise fără ca vreun utilizator să facă o cerere.
 
 ### 3.2 Arhitectura țintă în Azure
 
@@ -265,14 +281,14 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs` și `met
 
 ### 3.3 Decizii pentru etapa locală
 
-> **Stadiu: parțial implementat.** Funcționează joburile rulate manual, `.env`, sursele de date și contractul API. Worker-ul, `outbox`, notificările, furnizorul de identitate și interfața web sunt planificate local.
+> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date și contractul API. `outbox`, notificările, furnizorul de identitate și interfața web sunt planificate local.
 
 - **Fiecare serviciu Azure va sta în spatele unei interfețe mici, cu o implementare locală**, înlocuită de cea Azure în etapa finală:
 
   | Azure | Echivalent local | Stadiu |
   |---|---|---|
   | Functions (codul importului) | joburi `python -m app.jobs ingest <sursă>`, rulate manual | implementat local |
-  | Functions (Timer trigger) | un worker local care programează joburile (`python -m app.worker`, APScheduler) | planificat local (#20) |
+  | Functions (Timer trigger) | un worker local care programează joburile (`python -m app.worker`, APScheduler) | implementat local |
   | Service Bus | tabela `outbox`, citită de notifier | planificat local (#17, #30) |
   | Communication Services Email | emailuri scrise ca fișiere `.eml` într-un folder configurabil | planificat local (#29) |
   | Entra External ID | un furnizor de identitate de dezvoltare, care emite token-uri JWT locale | planificat local (#25) |
@@ -287,7 +303,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs` și `met
 - **Importuri cerute de admin** *(planificat local; acum importul se pornește din linia de comandă)*. Endpoint-ul de admin creează o cerere de rulare (`requested`, răspuns `202 Accepted`). Procesul de import o preia; API-ul nu apelează niciodată sursele externe.
 - **Surse de date:**
   - NEO: NASA NeoWs;
-  - eclipse: toate cataloagele NASA pentru 2011–2050, reîmprospătate la fiecare rulare a jobului (programarea lunară este planificată);
+  - eclipse: toate cataloagele NASA pentru 2011–2050, reîmprospătate la fiecare rulare a jobului, programată lunar;
   - DONKI: explozii solare (FLR) și ejecții coronale (CME). Datele vin de pe serverul CCMC (`https://ccmc.gsfc.nasa.gov/DONKI-API/get`, configurabil prin `DONKI_BASE_URL`), care nu cere cheie API. Exploziile solare sunt importate de jobul `solar-flares`, iar CME de jobul `cmes`;
   - ploi de meteoriți: un set de date fix, bazat pe *IMO Meteor Shower Calendar 2026* (tabelul 5). Maximul anual este calculat din longitudinea solară publicată și este un maxim nominal prezis; ZHR este rata tipică la maxim. Ani suportați: 2011–2050, ca la eclipse.
 - **Contractul API:**
@@ -301,7 +317,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs` și `met
 
 ### 4.1 Import periodic → salvare → notificarea abonaților
 
-> **Stadiu: parțial implementat.** Local funcționează pașii 2 și 4–9, fără `outbox` (pasul 8): jobul descarcă, validează și salvează datele, apoi își înregistrează rularea. Cheia NASA vine din `.env`, nu din Key Vault. Programarea, `outbox` și notificările sunt planificate local (#20, #17, #27–#31), iar Functions, Service Bus și ACS Email sunt țintă Azure.
+> **Stadiu: parțial implementat.** Local funcționează pașii 1, 2 și 4–9, fără `outbox` (pasul 8): worker-ul pornește jobul la ora programată, iar jobul descarcă, validează și salvează datele, apoi își înregistrează rularea. Cheia NASA vine din `.env`, nu din Key Vault. `outbox` și notificările sunt planificate local (#17, #27–#31), iar Functions, Service Bus și ACS Email sunt țintă Azure.
 
 Exemplu pentru NEO, în forma finală. Funcția rulează zilnic, iar celelalte surse au propriul program: cataloagele de eclipse se reîmprospătează lunar, iar CME de câteva ori pe zi.
 
@@ -459,7 +475,7 @@ Reguli de autorizare (regula 2 este deja respectată, celelalte sunt planificate
   - `records_fetched`, `records_inserted`, `records_updated` („actualizate” înseamnă doar evenimentele ale căror valori s-au schimbat efectiv);
   - `error_type`, `error_message`.
 
-  O rulare eșuată rămâne înregistrată chiar dacă importul a fost anulat (rollback). Vizualizarea ei din API, pentru admin, este planificată (#26). Starea `requested` va fi folosită de importurile cerute de admin.
+  O rulare eșuată rămâne înregistrată chiar dacă importul a fost anulat (rollback). Vizualizarea ei din API, pentru admin, este planificată (#26). Rulările cu starea `requested` sunt preluate de worker-ul local; endpoint-ul de admin care le va crea este planificat (#26).
 - **Loguri structurate JSON** *(planificat local, #39)*, cu câmpurile `source`, `run_id`, `http_status` și `duration_ms`. Acum joburile scriu loguri text obișnuite.
 - **Clasificarea erorilor** *(implementat local)*. Coloana `error_type` din `ingestion_runs` arată direct cauza unui eșec:
   - `nasa_unavailable`: timeout sau 5xx de la NASA;
@@ -511,11 +527,11 @@ Alertele vor trimite email administratorului printr-un *Action Group*.
 
 - **Backend:** Python 3.13, FastAPI, Pydantic, SQLAlchemy, Alembic, httpx, BeautifulSoup
 - **Bază de date locală:** SQLite
+- **Programarea importurilor:** APScheduler (worker-ul local)
 - **Testare:** pytest (cu mock pentru sursele externe)
 
 **Planificate:**
 
-- **Etapa locală următoare:** APScheduler (worker pentru importuri)
 - **Interfață web:** React, Vite, TypeScript
 - **Azure:**
   - compute: App Service, Functions, Static Web Apps;
