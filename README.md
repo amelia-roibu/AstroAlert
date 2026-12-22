@@ -18,7 +18,8 @@ Platforma integrează următoarele categorii de evenimente astronomice:
 - **Near-Earth Objects (NEO)** *(implementat)*: asteroizii care se apropie de Pământ, cu distanța, viteza, dimensiunea și potențialul periculos (sursa: NASA NeoWs API).
 - **Eclipse solare și lunare** *(implementat)*: evenimentele din cataloagele NASA, cu tipul eclipsei, magnitudinea, seria Saros, durata și regiunile de vizibilitate.
 - **Ploi de meteoriți** *(implementat)*: cele nouă ploi principale din calendarul IMO (International Meteor Organization), cu perioada de activitate, maximul nominal prezis și rata orară (ZHR) (sursa: set de date fix în `app/data/meteor_showers.json`).
-- **Explozii solare și ejecții coronale (CME)** *(planificat)*: fenomene solare preluate din NASA DONKI.
+- **Explozii solare (solar flares)** *(implementat)*: clasa (A, B, C, M, X), începutul, maximul, sfârșitul și regiunea activă (sursa: NASA DONKI).
+- **Ejecții coronale de masă (CME)** *(planificat)*: fenomene solare preluate tot din NASA DONKI.
 - **Abonamente și notificări** *(planificat)*: utilizatorul autentificat își definește reguli de alertă. Primește un email când apare un eveniment nou care le respectă (NEO, DONKI) sau o reamintire cu câteva zile înaintea unui eveniment previzibil (eclipse, ploi de meteoriți).
 
 **Limitări cunoscute ale sursei NeoWs** (verificate prin comparație cu JPL Close-Approach Data, decembrie 2026):
@@ -26,6 +27,12 @@ Platforma integrează următoarele categorii de evenimente astronomice:
 - O cerere întoarce apropierile din `start_date` și din următoarele 7 zile, adică 8 zile în total. Datele acoperă anii 1900–2200, deci `start_date` este acceptat doar în acest interval.
 - NeoWs nu conține toate apropierile cunoscute. Pentru 1–8 decembrie 2026, JPL avea 43 de apropieri care lipseau din NeoWs, majoritatea ale unor asteroizi descoperiți recent.
 - NeoWs listează uneori același asteroid de două ori: o dată cu numărul definitiv și o dată doar cu desemnarea provizorie (de exemplu „662203 (2005 WR2)” și „(2005 WR2)”). Aplicația păstrează datele exact ca în sursă.
+
+**Limitări cunoscute ale sursei DONKI pentru explozii solare** (verificate în decembrie 2026):
+
+- DONKI este o bază de date de cercetare a NASA (Moon to Mars Space Weather Analysis Office și CCMC), nu un catalog complet al tuturor exploziilor solare. Sursa oficială a guvernului SUA pentru vremea spațială este NOAA Space Weather Prediction Center (SWPC).
+- O cerere DONKI acoperă cel mult 60 de zile. Jobul importă ultimele 30 de zile, inclusiv ziua curentă UTC (configurabil prin `DONKI_LOOKBACK_DAYS`, între 1 și 60). Corecțiile făcute de DONKI pentru zile mai vechi decât fereastra nu mai sunt preluate.
+- Sfârșitul exploziei (`end_time`) și regiunea activă (`active_region`) pot lipsi. Aplicația le păstrează atunci goale.
 
 ## 3. Arhitectura
 
@@ -40,7 +47,7 @@ Backend-ul este scris în **Python / FastAPI** și are o structură pe straturi:
 | Date | modele SQLAlchemy și migrări Alembic | `app/models/`, `migrations/` |
 | Contracte | scheme Pydantic pentru request/response | `app/schemas/` |
 
-Modelul de date are o tabelă centrală `astronomical_events`. Detaliile specifice fiecărui tip de eveniment sunt în tabele 1:1 (`neo_approaches`, `eclipse_details`), așa că un tip nou de eveniment se adaugă fără să modifice structura existentă. Local se folosește SQLite, iar testarea se face cu pytest, cu apelurile către NASA simulate (mock).
+Modelul de date are o tabelă centrală `astronomical_events`. Detaliile specifice fiecărui tip de eveniment sunt în tabele 1:1 (`neo_approaches`, `eclipse_details`, `meteor_shower_details`, `solar_flare_details`), așa că un tip nou de eveniment se adaugă fără să modifice structura existentă. Local se folosește SQLite, iar testarea se face cu pytest, cu apelurile către NASA simulate (mock).
 
 În prezent importul este făcut de joburi rulate manual (`python -m app.jobs ingest <sursă>`), iar API-ul citește doar din baza de date. Arhitectura țintă de mai jos rulează aceleași joburi **periodic și separat de API**. Astfel, timpul de răspuns al API-ului nu mai depinde de NASA, iar notificările pot fi trimise fără ca vreun utilizator să facă o cerere.
 
@@ -131,11 +138,12 @@ Tabele noi față de modelul actual:
 - **Surse de date:**
   - NEO: NASA NeoWs;
   - eclipse: toate cataloagele NASA pentru 2011–2050, reîmprospătate lunar;
-  - DONKI: explozii solare (FLR) și ejecții coronale (CME);
+  - DONKI: explozii solare (FLR) și ejecții coronale (CME). Datele vin de pe serverul CCMC (`https://ccmc.gsfc.nasa.gov/DONKI-API/get`, configurabil prin `DONKI_BASE_URL`), care nu cere cheie API. Exploziile solare sunt importate de jobul `solar-flares`;
   - ploi de meteoriți: un set de date fix, bazat pe *IMO Meteor Shower Calendar 2026* (tabelul 5). Maximul anual este calculat din longitudinea solară publicată și este un maxim nominal prezis; ZHR este rata tipică la maxim. Ani suportați: 2011–2050, ca la eclipse.
 - **Contractul API:**
   - `GET /api/neo` primește `start_date` și `end_date` și citește doar din baza de date (contractul țintă din secțiunea 4.3);
   - eclipsele și ploile de meteoriți acceptă anii 2011–2050;
+  - `GET /api/solar-flares` primește un interval de date între 2010-01-01 și 2100-12-31 (secțiunea 4.3);
   - răspunsurile păstrează formatul `total_events` / `matched_events` / `events`.
 - **Interfața web** este minimală, în `web/` (React + Vite + TypeScript), găzduită în Azure Static Web Apps. Interfața și emailurile sunt în engleză.
 
@@ -215,7 +223,7 @@ sequenceDiagram
 
 ### 4.3 Consultarea evenimentelor
 
-`GET /api/neo`, `GET /api/eclipses/{solar|lunar}` și `GET /api/meteor-showers` citesc din Azure SQL și aplică filtrele existente (`app/services/filtering.py`). Aceste endpoint-uri nu mai apelează sursele externe, deci timpul de răspuns nu depinde de disponibilitatea lor.
+`GET /api/neo`, `GET /api/eclipses/{solar|lunar}`, `GET /api/meteor-showers` și `GET /api/solar-flares` citesc din Azure SQL și aplică filtrele existente (`app/services/filtering.py`). Aceste endpoint-uri nu mai apelează sursele externe, deci timpul de răspuns nu depinde de disponibilitatea lor.
 
 **Contractul `GET /api/neo`, înainte și după trecerea la citirea din baza de date (issue #18):**
 
@@ -226,6 +234,13 @@ sequenceDiagram
 | Filtre și format | `hazardous_only`, `max_distance_km`, `min_diameter_km`, `min_velocity_km_h`; `total_events` / `matched_events` / `events` | aceleași; răspunsul are în plus `end_date` |
 
 Limitările sursei NeoWs din secțiunea 2 rămân valabile, pentru că jobul de import folosește aceeași sursă.
+
+**Contractul `GET /api/solar-flares`:**
+
+- `start_date` și `end_date` sunt zile UTC, ambele incluse, între 2010-01-01 și 2100-12-31. Fără parametri, intervalul este format din ultimele 30 de zile, inclusiv ziua curentă. Dacă lipsește doar una dintre date, intervalul are tot 30 de zile, socotite de la data primită. `end_date` înainte de `start_date` dă 422.
+- Intervalul nu este limitat la 60 de zile. Limita de 60 de zile se aplică doar cererilor către DONKI, la import.
+- `min_class` păstrează exploziile cel puțin la fel de puternice ca pragul dat, inclusiv pragul. Valoarea este o literă (A, B, C, M, X) urmată, opțional, de o magnitudine pozitivă: `M`, `M1` și `M1.0` sunt echivalente, iar literele mici sunt acceptate. Clasele se compară după flux: fiecare literă este de 10 ori mai puternică decât precedenta, deci M10.0 este egal cu X1.0, iar `min_class=X` include și o explozie M10.0. Orice altă valoare dă 422.
+- Exploziile sunt ordonate după momentul începerii. Răspunsul are formatul `start_date` / `end_date` / `total_events` / `matched_events` / `events`.
 
 ## 5. Autentificare și autorizare
 

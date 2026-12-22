@@ -1,5 +1,5 @@
-from datetime import datetime
-from pydantic import Field
+from datetime import date, datetime
+from pydantic import BaseModel, Field
 from app.schemas.common import AstronomicalEventBase
 
 
@@ -11,3 +11,11 @@ class SolarFlareEvent(AstronomicalEventBase):
     peak_time: datetime = Field(description="Peak of the flare (UTC)")
     end_time: datetime | None = Field(default=None, description="End of the flare (UTC), if known")
     active_region: int | None = Field(default=None, description="NOAA active region number, if known")
+
+
+class SolarFlareListResponse(BaseModel):
+    start_date: date = Field(description="First day of the resolved range (UTC date)")
+    end_date: date = Field(description="Last day of the resolved range, inclusive (UTC date)")
+    total_events: int = Field(description="Flares stored for the range, before filters")
+    matched_events: int = Field(description="Flares remaining after filters")
+    events: list[SolarFlareEvent]

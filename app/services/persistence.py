@@ -458,3 +458,27 @@ def get_eclipse_events_from_db(db: Session, eclipse_type: str, year: int) -> lis
                         duration=detail.duration,
                         visibility_regions=detail.visibility_regions)
         for event, detail in results]
+
+
+def get_solar_flare_events_from_db(db: Session, start_date: date, end_date: date) -> list[SolarFlareEvent]:
+    # flare-urile cu data begin_time in [start_date, end_date], ambele inclusive
+    results = (db.query(AstronomicalEvent, SolarFlareDetail)
+               .join(SolarFlareDetail, AstronomicalEvent.id == SolarFlareDetail.event_id)
+               .filter(AstronomicalEvent.event_type == "SOLAR_FLARE",
+                       AstronomicalEvent.start_date >= datetime.combine(start_date, time.min),
+                       AstronomicalEvent.start_date < datetime.combine(end_date + timedelta(days=1), time.min))
+               .order_by(SolarFlareDetail.begin_time, AstronomicalEvent.external_id)
+               .all())
+
+    return [SolarFlareEvent(id=event.external_id,
+                            name=event.name,
+                            event_date=event.start_date.date(),
+                            source=event.source,
+                            class_type=detail.class_type,
+                            class_letter=detail.class_letter,
+                            class_magnitude=detail.class_magnitude,
+                            begin_time=detail.begin_time,
+                            peak_time=detail.peak_time,
+                            end_time=detail.end_time,
+                            active_region=detail.active_region)
+            for event, detail in results]

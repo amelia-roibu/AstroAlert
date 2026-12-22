@@ -3,6 +3,8 @@
 from app.schemas.neo import NeoEvent
 from app.schemas.eclipse import EclipseEvent
 from app.schemas.meteor_shower import MeteorShowerEvent
+from app.schemas.solar_flare import SolarFlareEvent
+from app.services.flare_classes import flare_flux
 
 def filter_neo_events(events: list[NeoEvent],
                       hazardous_only: bool = False,
@@ -59,3 +61,13 @@ def filter_meteor_shower_events(events: list[MeteorShowerEvent],
         filtered_events = [event for event in filtered_events if event.zhr >= min_zhr]
 
     return filtered_events
+
+def filter_solar_flare_events(events: list[SolarFlareEvent],
+                              min_class: str | None = None) -> list[SolarFlareEvent]:
+    # comparatie pe flux (Decimal), inclusiv; min_class invalid -> ValueError
+    if min_class is None:
+        return events.copy()
+
+    threshold = flare_flux(min_class)
+
+    return [event for event in events if flare_flux(event.class_type) >= threshold]
