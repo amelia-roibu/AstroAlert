@@ -2,7 +2,7 @@ from pathlib import Path
 
 from sqlalchemy.engine import make_url
 
-from app.database.connection import default_database_url
+from app.core.config import default_database_url
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 

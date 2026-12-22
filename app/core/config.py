@@ -1,7 +1,26 @@
+# singurul loc care citeste .env si variabilele de mediu; il folosesc API-ul,
+# joburile si Alembic (prin app/database/connection.py)
+
 import os
+from pathlib import Path
+
 from dotenv import load_dotenv
 
-load_dotenv() # citeste fisierul .env
+# radacina proiectului: app/core/config.py -> AstroAlert/
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+# variabilele deja setate in mediu au prioritate fata de .env
+load_dotenv(PROJECT_ROOT / ".env")
+
+
+def default_database_url() -> str:
+    # calea se calculeaza fata de proiect, nu fata de folderul din care
+    # pornim aplicatia, ca sa folosim mereu aceeasi baza de date
+    return f"sqlite:///{(PROJECT_ROOT / 'astroalert.db').as_posix()}"
+
+
+# o valoare goala inseamna baza implicita
+DATABASE_URL = os.getenv("DATABASE_URL") or default_database_url()
 
 NASA_API_KEY = os.getenv("NASA_API_KEY")
 NASA_API_URL = "https://api.nasa.gov/neo/rest/v1/feed"
