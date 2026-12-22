@@ -61,13 +61,13 @@ def fetch_neo_feed(start_date: date, api_key: str | None) -> list[NeoEvent]:
         with httpx.Client(timeout=15.0) as client:
             # trimite cererea catre NASA si asteapta raspunsul
             response = client.get(NASA_API_URL, params=params)
-            # daca raspunsul indica o eroare, se genereaza o exceptie
-            response.raise_for_status()
+            # fara raise_for_status(): exceptia lui contine URL-ul complet, deci si
+            # cheia API, care ar ajunge in loguri prin traceback
+            if not response.is_success:
+                raise NasaResponseError(f"NASA API returned HTTP status {response.status_code}",
+                                        status_code=response.status_code)
             nasa_data = response.json()
 
-    except httpx.HTTPStatusError as error:
-        raise NasaResponseError("NASA API returned an error",
-                                status_code=error.response.status_code) from error
     # daca n-am reusit sa comunicam cu NASA, de ex din cauza unei probleme de retea
     except httpx.RequestError as error:
         raise NasaUnavailableError("NASA API is currently unavailable") from error
