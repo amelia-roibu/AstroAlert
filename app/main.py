@@ -6,6 +6,7 @@ from app.routers.neo import router as neo_router
 from app.routers.eclipses import router as eclipses_router
 from app.routers.meteor_showers import router as meteor_showers_router
 from app.routers.solar_flares import router as solar_flares_router
+from app.routers.cmes import router as cmes_router
 
 app = FastAPI( title="AstroAlert",
                description="Astronomical Event Monitoring Platform",
@@ -15,6 +16,7 @@ app.include_router(neo_router)
 app.include_router(eclipses_router)
 app.include_router(meteor_showers_router)
 app.include_router(solar_flares_router)
+app.include_router(cmes_router)
 
 @app.get("/")
 def home():

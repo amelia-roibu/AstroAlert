@@ -563,3 +563,32 @@ def get_solar_flare_events_from_db(db: Session, start_date: date, end_date: date
                             end_time=detail.end_time,
                             active_region=detail.active_region)
             for event, detail in results]
+
+
+def get_cme_events_from_db(db: Session, start_date: date, end_date: date) -> list[CmeEvent]:
+    # CME-urile cu data start_time in [start_date, end_date], ambele inclusive
+    results = (db.query(AstronomicalEvent, CmeDetail)
+               .join(CmeDetail, AstronomicalEvent.id == CmeDetail.event_id)
+               .filter(AstronomicalEvent.event_type == "CME",
+                       AstronomicalEvent.start_date >= datetime.combine(start_date, time.min),
+                       AstronomicalEvent.start_date < datetime.combine(end_date + timedelta(days=1), time.min))
+               .order_by(CmeDetail.start_time, AstronomicalEvent.external_id)
+               .all())
+
+    return [CmeEvent(id=event.external_id,
+                     name=event.name,
+                     event_date=event.start_date.date(),
+                     source=event.source,
+                     start_time=detail.start_time,
+                     speed_km_s=detail.speed_km_s,
+                     half_angle_deg=detail.half_angle_deg,
+                     cme_type=detail.cme_type,
+                     analysis_feature_code=detail.analysis_feature_code,
+                     analysis_submission_time=detail.analysis_submission_time,
+                     earth_impact=detail.earth_impact,
+                     earth_arrival_time=detail.earth_arrival_time,
+                     earth_impact_model_completion_time=detail.earth_impact_model_completion_time,
+                     earth_impact_simulation_id=detail.earth_impact_simulation_id,
+                     earth_impact_simulation_au=detail.earth_impact_simulation_au,
+                     earth_impact_feature_code=detail.earth_impact_feature_code)
+            for event, detail in results]

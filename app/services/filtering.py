@@ -4,6 +4,7 @@ from app.schemas.neo import NeoEvent
 from app.schemas.eclipse import EclipseEvent
 from app.schemas.meteor_shower import MeteorShowerEvent
 from app.schemas.solar_flare import SolarFlareEvent
+from app.schemas.cme import CmeEvent
 from app.services.flare_classes import flare_flux
 
 def filter_neo_events(events: list[NeoEvent],
@@ -71,3 +72,12 @@ def filter_solar_flare_events(events: list[SolarFlareEvent],
     threshold = flare_flux(min_class)
 
     return [event for event in events if flare_flux(event.class_type) >= threshold]
+
+def filter_cme_events(events: list[CmeEvent],
+                      min_speed_km_s: float | None = None) -> list[CmeEvent]:
+    # viteza minima inclusiva; CME-urile fara viteza sunt excluse cand filtrul e setat
+    if min_speed_km_s is None:
+        return events.copy()
+
+    return [event for event in events
+            if event.speed_km_s is not None and event.speed_km_s >= min_speed_km_s]
