@@ -7,12 +7,14 @@ from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from app.core import config
 from app.database.connection import get_db
 from app.routers.neo import router as neo_router
 from app.routers.eclipses import router as eclipses_router
 from app.routers.meteor_showers import router as meteor_showers_router
 from app.routers.solar_flares import router as solar_flares_router
 from app.routers.cmes import router as cmes_router
+from app.routers.me import router as me_router
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +27,13 @@ app.include_router(eclipses_router)
 app.include_router(meteor_showers_router)
 app.include_router(solar_flares_router)
 app.include_router(cmes_router)
+app.include_router(me_router)
+
+# importul este in interiorul conditiei: in afara modului de dezvoltare codul care
+# emite token-uri nici nu se incarca
+if config.APP_ENV == "development":
+    from app.dev_identity.router import router as dev_identity_router
+    app.include_router(dev_identity_router)
 
 @app.get("/")
 def home():

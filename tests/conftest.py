@@ -10,6 +10,11 @@ from pathlib import Path
 _TEST_DB_DIR = Path(tempfile.mkdtemp(prefix="astroalert-tests-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{(_TEST_DB_DIR / 'app_under_test.db').as_posix()}"
 
+# un .env local cu login-ul de dezvoltare activ nu trebuie sa schimbe rezultatele testelor
+# (o variabila goala are prioritate fata de .env)
+for _name in ("APP_ENV", "DEV_IDENTITY_PASSWORD", "AUTH_ISSUER", "AUTH_AUDIENCE", "AUTH_JWKS_URL"):
+    os.environ[_name] = ""
+
 
 def pytest_sessionfinish(session, exitstatus):
     from app.database.connection import engine

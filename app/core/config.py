@@ -28,6 +28,12 @@ AUTH_ISSUER = os.getenv("AUTH_ISSUER") or None
 AUTH_AUDIENCE = os.getenv("AUTH_AUDIENCE") or None
 AUTH_JWKS_URL = os.getenv("AUTH_JWKS_URL") or None
 
+# furnizorul local de identitate exista doar pentru valoarea exacta "development";
+# orice altceva (lipsa, gol, alta scriere) il lasa neincarcat
+APP_ENV = os.getenv("APP_ENV")
+DEV_IDENTITY_PASSWORD = os.getenv("DEV_IDENTITY_PASSWORD") or None
+DEV_IDENTITY_KEY_FILE = PROJECT_ROOT / ".dev-identity" / "signing-key.pem"
+
 NASA_API_KEY = os.getenv("NASA_API_KEY")
 NASA_API_URL = "https://api.nasa.gov/neo/rest/v1/feed"
 

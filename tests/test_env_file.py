@@ -12,7 +12,8 @@ import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_VARIABLES = ("DATABASE_URL", "NASA_API_KEY", "DONKI_BASE_URL", "DONKI_LOOKBACK_DAYS",
-                    "AUTH_ISSUER", "AUTH_AUDIENCE", "AUTH_JWKS_URL")
+                    "AUTH_ISSUER", "AUTH_AUDIENCE", "AUTH_JWKS_URL",
+                    "APP_ENV", "DEV_IDENTITY_PASSWORD")
 
 PRINT_API_DATABASE = "import app.main, app.database.connection as c; print(c.engine.url.database)"
 COUNT_METEOR_SHOWERS = ("from fastapi.testclient import TestClient; from app.main import app; "
