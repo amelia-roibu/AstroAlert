@@ -2,23 +2,23 @@
 # fiecare functie foloseste propria sesiune, niciodata sesiunea importului:
 # persist_* face rollback pe sesiunea lui la erori, iar o rulare esuata
 # trebuie sa ramana inregistrata chiar daca importul a fost anulat
+# (request_run, list_runs si get_run sunt pentru API si folosesc sesiunea cererii HTTP)
 
 from datetime import UTC, datetime
 from typing import Callable, Literal
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.database.connection import SessionLocal
 from app.models import IngestionRun
-from app.models.ingestion import ERROR_MESSAGE_LENGTH
+from app.models.ingestion import ERROR_MESSAGE_LENGTH, RunStatus
 from app.services.meteor_dataset import DatasetError
 from app.services.nasa_errors import (NasaConfigurationError, NasaDataError, NasaResponseError,
                                       NasaUnavailableError,)
 from app.services.persistence import SaveResult
 
-RunStatus = Literal["requested", "running", "succeeded", "failed"]
 ErrorType = Literal["nasa_unavailable", "nasa_rate_limited", "configuration_error",
                     "parse_error", "db_error", "unexpected_error"]
 
@@ -62,6 +62,46 @@ def start_run(source: str, session_factory: SessionFactory = SessionLocal) -> in
         session.add(run)
         session.commit()
         return run.id
+
+
+def request_run(db: Session, source: str) -> tuple[IngestionRun, bool]:
+    # returneaza (rularea, True daca e noua); o cerere care asteapta deja e refolosita, ca
+    # apasarile repetate sa nu adune importuri identice cat timp worker-ul e oprit
+    # verificarea si inserarea nu sunt atomice: doua cereri simultane pot crea doua rulari,
+    # ceea ce e inofensiv, pentru ca importul e idempotent
+    waiting = db.scalars(select(IngestionRun)
+                         .where(IngestionRun.source == source,
+                                IngestionRun.status == "requested")
+                         .order_by(IngestionRun.requested_at, IngestionRun.id)
+                         .limit(1)).first()
+    if waiting is not None:
+        return waiting, False
+    run = IngestionRun(source=source, status="requested", requested_at=utc_now())
+    db.add(run)
+    db.commit()
+    # recitirea explicita: facuta abia la construirea raspunsului, o eroare a ei ar ajunge
+    # la router impachetata de Pydantic, nu ca SQLAlchemyError
+    db.refresh(run)
+    return run, True
+
+
+def list_runs(db: Session, source: str | None, status: RunStatus | None,
+              limit: int, offset: int) -> tuple[int, list[IngestionRun]]:
+    # returneaza (cate rulari respecta filtrele, pagina ceruta)
+    filters = []
+    if source is not None:
+        filters.append(IngestionRun.source == source)
+    if status is not None:
+        filters.append(IngestionRun.status == status)
+    total = db.scalar(select(func.count()).select_from(IngestionRun).where(*filters))
+    runs = db.scalars(select(IngestionRun).where(*filters)
+                      .order_by(IngestionRun.requested_at.desc(), IngestionRun.id.desc())
+                      .limit(limit).offset(offset))
+    return total, list(runs)
+
+
+def get_run(db: Session, run_id: int) -> IngestionRun | None:
+    return db.get(IngestionRun, run_id)
 
 
 def claim_requested_run(session_factory: SessionFactory = SessionLocal) -> tuple[int, str] | None:

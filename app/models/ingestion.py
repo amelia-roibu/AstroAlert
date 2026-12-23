@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import StrEnum
 
 from sqlalchemy import DateTime, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
@@ -9,8 +10,15 @@ from app.database.connection import Base
 ERROR_MESSAGE_LENGTH = 500
 
 
+class RunStatus(StrEnum):
+    REQUESTED = "requested"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
 class IngestionRun(Base):
-    # o rulare de import pentru o sursa; status: requested | running | succeeded | failed
+    # o rulare de import pentru o sursa; status: o valoare din RunStatus
     # (String simplu, validat in Python, ca sa fie portabil intre SQLite si Azure SQL)
     __tablename__ = "ingestion_runs"
 

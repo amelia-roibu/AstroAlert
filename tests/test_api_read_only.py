@@ -1,6 +1,7 @@
 # API-ul citeste doar din baza de date: nicio cerere GET nu are voie sa contacteze NASA
 
 import ast
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ import app.services.nasa_eclipses as nasa_eclipses
 from app.auth.dependencies import CurrentUser, get_current_user
 from app.database.connection import Base, get_db
 from app.main import app
+from app.models import IngestionRun
 
 ROUTERS_DIR = Path(__file__).resolve().parents[1] / "app" / "routers"
 
@@ -53,22 +55,28 @@ def test_every_get_endpoint_works_without_contacting_nasa(tmp_path, monkeypatch)
     Base.metadata.create_all(bind=engine)
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
+    # rularea citita de endpoint-ul de detalii
+    with session_factory() as db:
+        db.add(IngestionRun(id=1, source="neo", status="requested", requested_at=datetime(2026, 12, 24)))
+        db.commit()
+
     def override_get_db():
         with session_factory() as db:
             yield db
 
     app.dependency_overrides[get_db] = override_get_db
-    # endpoint-urile protejate sunt verificate cu un utilizator deja autentificat
-    app.dependency_overrides[get_current_user] = lambda: CurrentUser(1, "oid", None, frozenset())
+    # endpoint-urile protejate sunt verificate cu un admin deja autentificat
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(1, "oid", None, frozenset({"Admin"}))
     try:
         client = TestClient(app)
         paths = get_endpoints()
         assert {"/", "/health", "/health/ready", "/api/neo", "/api/eclipses/solar", "/api/eclipses/lunar",
-                "/api/meteor-showers", "/api/solar-flares", "/api/cmes", "/api/me"} <= set(paths)
+                "/api/meteor-showers", "/api/solar-flares", "/api/cmes", "/api/me",
+                "/api/admin/ingestion/runs", "/api/admin/ingestion/runs/{run_id}"} <= set(paths)
         for path in paths:
             # endpoint-urile pe an au parametrul year obligatoriu
             query = "?year=2024" if path.startswith(("/api/eclipses", "/api/meteor-showers")) else ""
-            response = client.get(path + query)
+            response = client.get(path.replace("{run_id}", "1") + query)
             assert response.status_code == 200, path
     finally:
         app.dependency_overrides.clear()
