@@ -201,7 +201,7 @@ def test_update_leaves_other_events_untouched(db_session, sample, monkeypatch):
         assert row.cme_detail.speed_km_s == expected
 
 
-def test_only_the_two_event_tables_are_written(db_session, engine, sample):
+def test_only_the_event_tables_and_the_outbox_are_written(db_session, engine, sample):
     persist_cme_events(db_session, sample)
 
     with engine.connect() as conn:
@@ -210,7 +210,7 @@ def test_only_the_two_event_tables_are_written(db_session, engine, sample):
         filled = {name for name in tables
                   if conn.execute(text(f'SELECT COUNT(*) FROM "{name}"')).scalar() > 0}
 
-    assert filled == {"astronomical_events", "cme_details"}
+    assert filled == {"astronomical_events", "cme_details", "outbox"}
 
 
 def test_save_succeeds_when_another_request_inserts_the_same_event(db_session, engine, sample):
