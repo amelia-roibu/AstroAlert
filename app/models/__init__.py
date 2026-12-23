@@ -3,5 +3,6 @@
 
 from app.models.astronomy import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, MeteorShowerDetail, SolarFlareDetail, CmeDetail,)
 from app.models.ingestion import IngestionRun
+from app.models.outbox import OutboxMessage
 
-__all__ = ["Asteroid", "AstronomicalEvent", "NeoApproach", "EclipseDetail", "MeteorShowerDetail", "SolarFlareDetail", "CmeDetail", "IngestionRun",]
+__all__ = ["Asteroid", "AstronomicalEvent", "NeoApproach", "EclipseDetail", "MeteorShowerDetail", "SolarFlareDetail", "CmeDetail", "IngestionRun", "OutboxMessage",]

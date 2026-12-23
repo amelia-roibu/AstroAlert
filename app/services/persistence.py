@@ -6,7 +6,7 @@ from datetime import date, time, datetime, timedelta
 from typing import Callable, TypeVar
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from app.models import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, MeteorShowerDetail, SolarFlareDetail, CmeDetail,)
+from app.models import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, MeteorShowerDetail, SolarFlareDetail, CmeDetail, OutboxMessage,)
 from app.schemas.neo import NeoEvent
 from app.schemas.eclipse import EclipseEvent
 from app.schemas.meteor_shower import MeteorShowerEvent
@@ -48,6 +48,12 @@ def _apply(row, **values) -> bool:
             setattr(row, name, value)
             changed = True
     return changed
+
+
+def _add_to_outbox(db: Session, event: AstronomicalEvent) -> None:
+    # mesajul pentru notificarea la aparitie a unui eveniment nou (NEO si DONKI)
+    # fara commit: se salveaza sau se anuleaza odata cu evenimentul
+    db.add(OutboxMessage(event_id=event.id, event_type=event.event_type))
 
 
 def persist_neo_events(db: Session, events: list[NeoEvent]) -> SaveResult:
@@ -132,6 +138,7 @@ def _persist_neo_events_once(db: Session, events: list[NeoEvent]) -> SaveResult:
 
             if is_new:
                 new_event_ids.append(astronomical_event.id)
+                _add_to_outbox(db, astronomical_event)
             elif changed or asteroid.id in changed_asteroids:
                 updated += 1
 
@@ -370,6 +377,7 @@ def _persist_solar_flare_events_once(db: Session, events: list[SolarFlareEvent])
 
             if is_new:
                 new_event_ids.append(astronomical_event.id)
+                _add_to_outbox(db, astronomical_event)
             elif changed:
                 updated += 1
 
@@ -528,6 +536,7 @@ def _persist_cme_events_once(db: Session, events: list[CmeEvent]) -> SaveResult:
 
             if is_new:
                 new_event_ids.append(astronomical_event.id)
+                _add_to_outbox(db, astronomical_event)
             elif changed:
                 updated += 1
 

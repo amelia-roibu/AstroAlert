@@ -17,8 +17,8 @@ Platforma centralizează informații despre diferite fenomene astronomice. Utili
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, testele |
-| **Planificat local** | `outbox`, autentificarea, abonamentele, notificările, endpoint-urile de admin, logurile JSON, reîncercarea automată, interfața web |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, testele |
+| **Planificat local** | procesarea mesajelor din `outbox`, autentificarea, abonamentele, notificările, endpoint-urile de admin, logurile JSON, reîncercarea automată, interfața web |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
 ## Pornire locală (Quick Start)
@@ -270,18 +270,18 @@ flowchart LR
 | Observabilitate | **Application Insights + Log Analytics + Azure Monitor Alerts** | Loguri, trace-uri distribuite, metrici, alerte (vezi secțiunea 6). |
 | Infrastructură | **Terraform** (+ Azure CLI) | Toate resursele de mai sus sunt definite ca Infrastructure as Code. |
 
-Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs` și `meteor_shower_details`. **Planificate local:** `users`, `subscriptions`, `notifications` și `outbox`.
+Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor_shower_details` și `outbox`. **Planificate local:** `users`, `subscriptions` și `notifications`.
 
 - `users`: id-ul intern, plus `entra_object_id` (claim-ul `oid` din token) și emailul.
 - `subscriptions`: regulile de alertă: `user_id`, `event_type`, criterii (`hazardous_only`, `max_distance_km`, `min_diameter_km`, `eclipse_subtype`, `visibility_region` …) și `is_active`.
 - `notifications`: istoricul trimiterilor: `subscription_id`, `event_id`, `status`, `sent_at`. Are constrângerea `UNIQUE(subscription_id, event_id)`, ca să nu se trimită aceeași alertă de două ori.
 - `ingestion_runs`: o înregistrare pentru fiecare rulare a importului (vezi secțiunea 6).
-- `outbox`: mesajele pentru evenimentele noi (`event_id`, `event_type`, `created_at`, `processed_at`), scrise în aceeași tranzacție cu evenimentul.
+- `outbox`: mesajele pentru evenimentele noi NEO și DONKI (`event_id`, `event_type`, `created_at`, `processed_at`), scrise în aceeași tranzacție cu evenimentul. Are constrângerea `UNIQUE(event_id)`, deci un eveniment are cel mult un mesaj. `processed_at` gol înseamnă mesaj neprocesat.
 - `meteor_shower_details`: detaliile ploilor de meteoriți (1:1 cu `astronomical_events`).
 
 ### 3.3 Decizii pentru etapa locală
 
-> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date și contractul API. `outbox`, notificările, furnizorul de identitate și interfața web sunt planificate local.
+> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API și scrierea în `outbox`. Procesarea mesajelor din `outbox`, notificările, furnizorul de identitate și interfața web sunt planificate local.
 
 - **Fiecare serviciu Azure va sta în spatele unei interfețe mici, cu o implementare locală**, înlocuită de cea Azure în etapa finală:
 
@@ -289,17 +289,17 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs` și `met
   |---|---|---|
   | Functions (codul importului) | joburi `python -m app.jobs ingest <sursă>`, rulate manual | implementat local |
   | Functions (Timer trigger) | un worker local care programează joburile (`python -m app.worker`, APScheduler) | implementat local |
-  | Service Bus | tabela `outbox`, citită de notifier | planificat local (#17, #30) |
+  | Service Bus | tabela `outbox`, citită de notifier | scrierea: implementată local; citirea: planificată local (#30) |
   | Communication Services Email | emailuri scrise ca fișiere `.eml` într-un folder configurabil | planificat local (#29) |
   | Entra External ID | un furnizor de identitate de dezvoltare, care emite token-uri JWT locale | planificat local (#25) |
   | Key Vault | fișierul `.env` | implementat local |
 
-- **Outbox tranzacțional** *(planificat local)*. Un eveniment nou și mesajul lui se scriu în aceeași tranzacție, deci un eveniment nu poate fi salvat fără mesajul de notificare. Service Bus este doar mijlocul de transport.
+- **Outbox tranzacțional** *(scrierea este implementată local, procesarea este planificată local)*. Un eveniment nou NEO sau DONKI și mesajul lui se scriu în aceeași tranzacție, deci evenimentul nu poate fi salvat fără mesajul de notificare. Evenimentele care existau în baza de date înainte de introducerea tabelei nu primesc mesaje. Service Bus este doar mijlocul de transport.
 - **Data canonică a evenimentului.** `astronomical_events.start_date` este data după care se filtrează, se sortează și se trimit reamintirile: data apropierii (NEO), data eclipsei sau data maximului (ploi de meteoriți).
 - **Două tipuri de notificări** *(planificat local)*:
   - la apariție, pentru NEO și DONKI: doar aceste tipuri primesc rânduri în `outbox`;
-  - reamintire cu N zile înainte de data canonică (implicit 7), pentru eclipse și ploi de meteoriți, care sunt cunoscute cu ani înainte.
-- **Doar evenimentele noi declanșează alerte** *(planificat local)*. Actualizarea unui eveniment existent nu trimite email (limitare asumată). La crearea unui abonament, evenimentele viitoare care se potrivesc deja sunt afișate, fără email.
+  - reamintire cu N zile înainte de data canonică (implicit 7), pentru eclipse și ploi de meteoriți, care sunt cunoscute cu ani înainte. Ele nu primesc rânduri în `outbox`.
+- **Doar evenimentele noi declanșează alerte** *(planificat local)*. Actualizarea unui eveniment existent nu creează un mesaj în `outbox` și nu trimite email (limitare asumată). De exemplu, un CME importat înainte de a fi modelat poate primi mai târziu o predicție de impact cu Pământul; această actualizare nu generează o nouă notificare. La crearea unui abonament, evenimentele viitoare care se potrivesc deja sunt afișate, fără email.
 - **Importuri cerute de admin** *(planificat local; acum importul se pornește din linia de comandă)*. Endpoint-ul de admin creează o cerere de rulare (`requested`, răspuns `202 Accepted`). Procesul de import o preia; API-ul nu apelează niciodată sursele externe.
 - **Surse de date:**
   - NEO: NASA NeoWs;
@@ -317,7 +317,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs` și `met
 
 ### 4.1 Import periodic → salvare → notificarea abonaților
 
-> **Stadiu: parțial implementat.** Local funcționează pașii 1, 2 și 4–9, fără `outbox` (pasul 8): worker-ul pornește jobul la ora programată, iar jobul descarcă, validează și salvează datele, apoi își înregistrează rularea. Cheia NASA vine din `.env`, nu din Key Vault. `outbox` și notificările sunt planificate local (#17, #27–#31), iar Functions, Service Bus și ACS Email sunt țintă Azure.
+> **Stadiu: parțial implementat.** Local funcționează pașii 1, 2 și 4–9: worker-ul pornește jobul la ora programată, iar jobul descarcă, validează și salvează datele împreună cu mesajele din `outbox`, apoi își înregistrează rularea. Cheia NASA vine din `.env`, nu din Key Vault. Procesarea mesajelor din `outbox` și notificările sunt planificate local (#27–#31), iar Functions, Service Bus și ACS Email sunt țintă Azure.
 
 Exemplu pentru NEO, în forma finală. Funcția rulează zilnic, iar celelalte surse au propriul program: cataloagele de eclipse se reîmprospătează lunar, iar CME de câteva ori pe zi.
 
@@ -366,7 +366,7 @@ sequenceDiagram
 Decizii de design:
 
 - *(Implementat local)* **Importul este idempotent.** Upsert-ul după `(source, external_id)` face ca rularea repetată (retry sau rulare manuală) să actualizeze evenimentele existente în loc să creeze duplicate. Logica există deja în `app/services/persistence.py`.
-- *(Planificat)* **Doar evenimentele noi primesc un mesaj**, nu toate cele reîmprospătate, și mesajul conține doar `event_id`. Mesajul se scrie în `outbox` în aceeași tranzacție cu evenimentul. După commit, rândurile din `outbox` sunt procesate și publicate pe Service Bus; funcția de import nu publică direct. Mecanismul de procesare se stabilește în etapa Azure (M6). Notifier-ul citește datele actuale din baza de date.
+- *(Scrierea este implementată local, procesarea este planificată)* **Doar evenimentele noi primesc un mesaj**, nu toate cele reîmprospătate, și mesajul conține doar `event_id` și `event_type`. Mesajul se scrie în `outbox` în aceeași tranzacție cu evenimentul, doar pentru NEO și DONKI. După commit, rândurile din `outbox` sunt procesate și publicate pe Service Bus; funcția de import nu publică direct. Mecanismul de procesare se stabilește în etapa Azure (M6). Notifier-ul citește datele actuale din baza de date.
 - *(Planificat)* **Notificarea se trimite cel mult o dată.** Rândul din `notifications` se scrie înainte de trimitere, iar constrângerea unică oprește dublurile atunci când Service Bus livrează același mesaj de mai multe ori (*at-least-once delivery*).
 
 ### 4.2 Crearea unui abonament (utilizator autentificat)

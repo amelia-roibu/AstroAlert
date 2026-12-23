@@ -131,7 +131,7 @@ def test_revised_record_updates_exactly_one(db_session):
     assert db_session.query(AstronomicalEvent).count() == 7
 
 
-def test_only_the_two_event_tables_are_written(db_session, engine):
+def test_only_the_event_tables_and_the_outbox_are_written(db_session, engine):
     persist_solar_flare_events(db_session, load_events("flr_sample.json"))
 
     with engine.connect() as conn:
@@ -140,7 +140,7 @@ def test_only_the_two_event_tables_are_written(db_session, engine):
         filled = {name for name in tables
                   if conn.execute(text(f'SELECT COUNT(*) FROM "{name}"')).scalar() > 0}
 
-    assert filled == {"astronomical_events", "solar_flare_details"}
+    assert filled == {"astronomical_events", "solar_flare_details", "outbox"}
 
 
 def test_save_succeeds_when_another_request_inserts_the_same_event(db_session, engine):
