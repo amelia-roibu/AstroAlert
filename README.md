@@ -17,8 +17,8 @@ Platforma centralizează informații despre diferite fenomene astronomice. Utili
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare) și `GET /api/me`, testele |
-| **Planificat local** | procesarea mesajelor din `outbox`, abonamentele, notificările, endpoint-urile de admin, logurile JSON, reîncercarea automată, interfața web |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me` și endpoint-urile de admin pentru importuri, testele |
+| **Planificat local** | procesarea mesajelor din `outbox`, abonamentele, notificările, logurile JSON, reîncercarea automată, interfața web |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
 ## Pornire locală (Quick Start)
@@ -136,7 +136,7 @@ Documentația interactivă (Swagger) este la <http://127.0.0.1:8000/docs>, iar `
 
 Fără `start_date` și `end_date`, NEO afișează ziua curentă și următoarele 7 zile, iar exploziile solare și CME ultimele 30 de zile. Dacă importul a fost făcut cu mai multe zile în urmă, rulează din nou joburile sau trimite explicit intervalul, de exemplu `/api/cmes?start_date=2026-12-01&end_date=2026-12-20`.
 
-**Login local (opțional).** Singurul endpoint care cere autentificare este `GET /api/me`. Pentru a-l încerca fără Entra, adaugă în `.env` aceste linii (sunt comentate la finalul `.env.example`) și alege o parolă:
+**Login local (opțional).** Doar `GET /api/me` și endpoint-urile de admin cer autentificare. Pentru a le încerca fără Entra, adaugă în `.env` aceste linii (sunt comentate la finalul `.env.example`) și alege o parolă:
 
 ```
 APP_ENV=development
@@ -147,6 +147,16 @@ AUTH_JWKS_URL=http://127.0.0.1:8000/dev/identity/jwks
 ```
 
 Portul din adrese trebuie să fie cel pe care rulează API-ul. Dacă în terminal este setat `HTTP_PROXY`, adaugă `NO_PROXY=127.0.0.1,localhost`, pentru că API-ul își descarcă singur cheile de la această adresă. După repornirea API-ului, în Swagger: `POST /dev/identity/login` cu utilizatorul `user`, `user2` sau `admin`, apoi copiază `access_token` în **Authorize** și apelează `GET /api/me`. Token-ul este valabil o oră. Detaliile și limitele sunt în secțiunea 5.1.
+
+**Importuri cerute din API (rolul `Admin`).** Cu un token al utilizatorului `admin`:
+
+| Endpoint | Rol |
+|---|---|
+| `POST /api/admin/ingestion/{source}/run` | cere un import pentru `neo`, `eclipses`, `meteor-showers`, `solar-flares` sau `cmes`; răspunde `202` cu id-ul rulării |
+| `GET /api/admin/ingestion/runs` | rulările, cele mai noi primele; filtre `source` și `status`, paginare cu `limit` (1–200, implicit 50) și `offset` |
+| `GET /api/admin/ingestion/runs/{run_id}` | o rulare, inclusiv mesajul erorii |
+
+`POST` nu execută importul, doar înregistrează cererea. Ea rămâne `requested` până când o preia worker-ul (`python -m app.worker`), care trebuie pornit separat. Un worker liber o preia în cel mult 30 de secunde; dacă rulează alt import, cererea își așteaptă rândul. API-ul nu știe dacă worker-ul este pornit.
 
 ### 6. Testele
 
@@ -226,7 +236,7 @@ Backend-ul este scris în **Python / FastAPI** și are o structură pe straturi:
 
 Modelul de date are o tabelă centrală `astronomical_events`. Detaliile specifice fiecărui tip de eveniment sunt în tabele 1:1 (`neo_approaches`, `eclipse_details`, `meteor_shower_details`, `solar_flare_details`, `cme_details`), așa că un tip nou de eveniment se adaugă fără să modifice structura existentă. Local se folosește SQLite, iar testarea se face cu pytest, cu apelurile către NASA simulate (mock).
 
-În prezent importul este făcut de joburi rulate manual (`python -m app.jobs ingest <sursă>`) sau programate de worker-ul local (`python -m app.worker`), iar API-ul citește doar din baza de date. Arhitectura țintă de mai jos rulează aceleași joburi tot **periodic și separat de API**, în Azure Functions. Astfel, timpul de răspuns al API-ului nu mai depinde de NASA, iar notificările pot fi trimise fără ca vreun utilizator să facă o cerere.
+În prezent importul este făcut de joburi rulate manual (`python -m app.jobs ingest <sursă>`) sau de worker-ul local (`python -m app.worker`), după program ori la cererea adminului, iar API-ul citește evenimentele doar din baza de date. Arhitectura țintă de mai jos rulează aceleași joburi tot **periodic și separat de API**, în Azure Functions. Astfel, timpul de răspuns al API-ului nu mai depinde de NASA, iar notificările pot fi trimise fără ca vreun utilizator să facă o cerere.
 
 ### 3.2 Arhitectura țintă în Azure
 
@@ -316,7 +326,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
   - la apariție, pentru NEO și DONKI: doar aceste tipuri primesc rânduri în `outbox`;
   - reamintire cu N zile înainte de data canonică (implicit 7), pentru eclipse și ploi de meteoriți, care sunt cunoscute cu ani înainte. Ele nu primesc rânduri în `outbox`.
 - **Doar evenimentele noi declanșează alerte** *(planificat local)*. Actualizarea unui eveniment existent nu creează un mesaj în `outbox` și nu trimite email (limitare asumată). De exemplu, un CME importat înainte de a fi modelat poate primi mai târziu o predicție de impact cu Pământul; această actualizare nu generează o nouă notificare. La crearea unui abonament, evenimentele viitoare care se potrivesc deja sunt afișate, fără email.
-- **Importuri cerute de admin** *(planificat local; acum importul se pornește din linia de comandă)*. Endpoint-ul de admin creează o cerere de rulare (`requested`, răspuns `202 Accepted`). Procesul de import o preia; API-ul nu apelează niciodată sursele externe.
+- **Importuri cerute de admin** *(implementat local)*. Endpoint-ul de admin creează o cerere de rulare (`requested`, răspuns `202 Accepted`). Procesul de import o preia; API-ul nu apelează niciodată sursele externe și nici nu încarcă codul care o face. Dacă pentru aceeași sursă există deja o cerere care așteaptă, răspunsul conține id-ul ei, ca apăsările repetate să nu adune importuri identice. Verificarea și inserarea nu sunt atomice: cererile simultane pentru aceeași sursă pot crea mai multe rulări `requested`. Worker-ul le execută pe toate, pe rând, iar o cerere ulterioară o primește pe cea mai veche dintre cele care încă așteaptă. Importurile sunt idempotente, deci evenimentele nu se dublează, dar rulările în plus repetă munca și pot consuma suplimentar cota cheii NASA (la `neo`).
 - **Surse de date:**
   - NEO: NASA NeoWs;
   - eclipse: toate cataloagele NASA pentru 2011–2050, reîmprospătate la fiecare rulare a jobului, programată lunar;
@@ -440,7 +450,7 @@ Limitările sursei NeoWs din secțiunea 2 rămân valabile, pentru că jobul de 
 
 ## 5. Autentificare și autorizare
 
-> **Stadiu: parțial implementat.** Validarea token-urilor, tabela `users`, verificarea rolului `Admin` și furnizorul local de identitate sunt implementate local. Doar `GET /api/me` cere autentificare; rolul `Admin` nu este cerut încă de niciun endpoint. Endpoint-urile de admin și abonamentele sunt planificate local (#26, #27). Entra External ID, Managed Identity și rețeaua privată sunt țintă Azure.
+> **Stadiu: parțial implementat.** Validarea token-urilor, tabela `users`, verificarea rolului `Admin` și furnizorul local de identitate sunt implementate local. `GET /api/me` cere autentificare, iar endpoint-urile de admin pentru importuri cer rolul `Admin`. Abonamentele sunt planificate local (#27). Entra External ID, Managed Identity și rețeaua privată sunt țintă Azure.
 
 ### 5.1 Autentificare
 
@@ -481,7 +491,7 @@ Rolurile vor fi definite ca *App Roles* în Entra și vor ajunge în token în c
 | Creare / citire / modificare / ștergere abonamente **proprii** (`/api/subscriptions`) | ❌ | ✅ | ✅ | – | planificat local (#27) |
 | Abonamentele **altor** utilizatori | ❌ | ❌ | ✅ citire | – | planificat local (#27) |
 | Istoricul propriilor notificări (`GET /api/me/notifications`) | ❌ | ✅ | ✅ | – | planificat local (#33) |
-| Rulări de import, declanșare manuală (`/api/admin/ingestion/...`) | ❌ | ❌ | ✅ | – | planificat local (#26) |
+| Rulări de import, declanșare manuală (`/api/admin/ingestion/...`) | ❌ | ❌ | ✅ | – | implementat local |
 | Scriere evenimente în baza de date | ❌ | ❌ | ❌ | ✅ doar Function `ingest-*` | local: doar joburile; identitățile: țintă Azure |
 | Citire abonamente + scriere notificări | ❌ | ❌ | ❌ | ✅ doar Function `notifier` | planificat local (#30); identitățile: țintă Azure |
 
@@ -490,7 +500,7 @@ Reguli de autorizare (regula 2 este deja respectată, celelalte sunt planificate
 1. **Ownership.** Orice operație pe `/api/subscriptions/{id}` filtrează după `user_id` luat din token, niciodată din body sau din URL. Dacă abonamentul aparține altcuiva, răspunsul este `404 Not Found`, nu `403`, ca să nu se poată afla ce id-uri există.
 2. **Evenimentele sunt read-only prin API.** Niciun endpoint public nu modifică evenimentele astronomice. Ele sunt scrise doar de funcțiile de import.
 3. **Least privilege în baza de date.** Fiecare Managed Identity are un utilizator SQL propriu, cu drepturi minime:
-   - API-ul: citire pe evenimente și scriere doar pe `users` / `subscriptions`;
+   - API-ul: citire pe evenimente și scriere doar pe `users`, `subscriptions` și `ingestion_runs` (doar cererile de import);
    - funcțiile de import: scriere pe tabelele de evenimente, pe `outbox` și pe `ingestion_runs`;
    - notifier-ul: citire pe `subscriptions` și scriere pe `notifications`.
 4. **Limitări anti-abuz:**
@@ -513,7 +523,7 @@ Reguli de autorizare (regula 2 este deja respectată, celelalte sunt planificate
   - `records_fetched`, `records_inserted`, `records_updated` („actualizate” înseamnă doar evenimentele ale căror valori s-au schimbat efectiv);
   - `error_type`, `error_message`.
 
-  O rulare eșuată rămâne înregistrată chiar dacă importul a fost anulat (rollback). Vizualizarea ei din API, pentru admin, este planificată (#26). Rulările cu starea `requested` sunt preluate de worker-ul local; endpoint-ul de admin care le va crea este planificat (#26).
+  O rulare eșuată rămâne înregistrată chiar dacă importul a fost anulat (rollback). Adminul vede rulările din `GET /api/admin/ingestion/runs`; `error_message` apare doar în detaliile unei rulări, pentru că la erorile de bază de date poate conține SQL. Rulările cu starea `requested`, create din API, sunt preluate de worker-ul local.
 - **Loguri structurate JSON** *(planificat local, #39)*, cu câmpurile `source`, `run_id`, `http_status` și `duration_ms`. Acum joburile scriu loguri text obișnuite.
 - **Clasificarea erorilor** *(implementat local)*. Coloana `error_type` din `ingestion_runs` arată direct cauza unui eșec:
   - `nasa_unavailable`: timeout sau 5xx de la NASA;
@@ -527,7 +537,7 @@ Reguli de autorizare (regula 2 este deja respectată, celelalte sunt planificate
 
 ### 6.2 Cum se detectează un import eșuat
 
-> **Stadiu: țintă Azure.** Local, un import eșuat se vede din codul de ieșire al comenzii (1), din mesajul afișat și din rândul `failed` din `ingestion_runs`. Nu există alerte automate.
+> **Stadiu: țintă Azure.** Local, un import eșuat se vede din codul de ieșire al comenzii (1), din mesajul afișat și din rândul `failed` din `ingestion_runs`, vizibil adminului prin `GET /api/admin/ingestion/runs?status=failed`. Nu există alerte automate.
 
 | Situație | Semnal | Alertă Azure Monitor |
 |---|---|---|
@@ -541,7 +551,7 @@ Alertele vor trimite email administratorului printr-un *Action Group*.
 
 ### 6.3 Diagnosticare și recuperare
 
-> **Stadiu: parțial implementat.** Local, după remedierea cauzei se rulează din nou `python -m app.jobs ingest <sursă>`; rularea suplimentară este sigură, pentru că importul este idempotent. Pașii de mai jos descriu forma finală: reîncercarea automată (#40) și cererea de la admin (#26) sunt planificate local, `/health/ready` este implementat, iar alertele și Application Insights sunt țintă Azure.
+> **Stadiu: parțial implementat.** Local, după remedierea cauzei, adminul cere o nouă rulare din API (cu worker-ul pornit) sau se rulează din nou `python -m app.jobs ingest <sursă>`; rularea suplimentară este sigură, pentru că importul este idempotent. Pașii de mai jos descriu forma finală: reîncercarea automată (#40) este planificată local, cererea de la admin și `/health/ready` sunt implementate local, iar alertele și Application Insights sunt țintă Azure.
 
 1. Alerta indică sursa și `run_id`.
 2. Din `ingestion_runs` se vede tipul erorii. În Application Insights, trace-ul rulării arată apelul către NASA: URL fără cheie, cod de răspuns, durată.
@@ -556,7 +566,9 @@ Alertele vor trimite email administratorului printr-un *Action Group*.
              error_type = tostring(customDimensions.error_type), message
    | order by timestamp desc
    ```
-4. **Recuperare.** Erorile temporare (`nasa_unavailable`, `nasa_rate_limited`) vor fi reîncercate automat cu exponential backoff. După remedierea unei erori permanente, adminul va putea cere o nouă rulare din `POST /api/admin/ingestion/{source}/run` (răspuns `202 Accepted`; rularea este preluată de procesul de import). Rularea suplimentară este sigură, pentru că importul este idempotent. Mesajele din dead-letter queue pot fi retrimise după remediere.
+4. **Recuperare.** Erorile temporare (`nasa_unavailable`, `nasa_rate_limited`) vor fi reîncercate automat cu exponential backoff. După remedierea unei erori permanente, adminul cere o nouă rulare din `POST /api/admin/ingestion/{source}/run` (răspuns `202 Accepted`; rularea este preluată de procesul de import). Rularea suplimentară este sigură, pentru că importul este idempotent. Mesajele din dead-letter queue pot fi retrimise după remediere.
+   - **Rulare rămasă `running`.** Dacă worker-ul este oprit brusc în timpul unui import, rularea rămâne `running` și nu este reluată sau închisă automat. Ea nu blochează sursa: adminul poate cere o rulare nouă.
+   - **Frecvența cererilor nu este limitată.** După ce un import a început, se poate cere imediat altul pentru aceeași sursă. La `neo`, cererile repetate pot atinge limita cheii NASA, mai ales cu `DEMO_KEY`; rularea eșuează atunci cu `nasa_rate_limited`.
 5. **Health check-uri.** Ambele sunt implementate local. `/health` (liveness) verifică doar că API-ul pornește. `/health/ready` (readiness) face și o interogare simplă în baza de date: răspunde cu 200 dacă reușește și cu 503 dacă nu, iar detaliile erorii apar doar în log.
 
 ## 7. Tehnologii
