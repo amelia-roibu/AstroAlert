@@ -17,8 +17,8 @@ Platforma centralizează informații despre diferite fenomene astronomice. Utili
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, testele |
-| **Planificat local** | procesarea mesajelor din `outbox`, autentificarea, abonamentele, notificările, endpoint-urile de admin, logurile JSON, reîncercarea automată, interfața web |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT și tabela `users` (încă nefolosite de vreun endpoint), testele |
+| **Planificat local** | procesarea mesajelor din `outbox`, furnizorul local de identitate și login-ul, abonamentele, notificările, endpoint-urile de admin, logurile JSON, reîncercarea automată, interfața web |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
 ## Pornire locală (Quick Start)
@@ -65,6 +65,7 @@ API-ul, joburile și Alembic citesc aceeași configurare din fișierul `.env`. V
 | `DATABASE_URL` | `astroalert.db` în folderul proiectului | alt fișier SQLite, cu cale absolută, de exemplu `sqlite:///C:/date/astroalert.db` (Windows) sau `sqlite:////home/user/astroalert.db` (Linux/macOS) |
 | `DONKI_BASE_URL` | serverul CCMC | adresa NASA DONKI; nu cere cheie |
 | `DONKI_LOOKBACK_DAYS` | `30` | câte zile importă `solar-flares` și `cmes` (1–60) |
+| `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | goale | validarea token-urilor JWT (secțiunea 5.1); nu sunt secrete și nu sunt necesare pentru endpoint-urile publice |
 
 ### 3. Crearea bazei de date
 
@@ -204,6 +205,7 @@ Backend-ul este scris în **Python / FastAPI** și are o structură pe straturi:
 |---|---|---|
 | API | endpoint-uri REST, validarea parametrilor, coduri de eroare | `app/routers/` |
 | Joburi | importul fiecărei surse, pornit din linia de comandă | `app/jobs/` |
+| Autentificare | validarea token-urilor JWT, cheile publice (JWKS), utilizatorul curent și rolurile; încă nefolosită de endpoint-uri | `app/auth/` |
 | Servicii | apelarea NASA, parsare/normalizare, filtrare, persistență | `app/services/` |
 | Date | modele SQLAlchemy și migrări Alembic | `app/models/`, `migrations/` |
 | Contracte | scheme Pydantic pentru request/response | `app/schemas/` |
@@ -270,9 +272,9 @@ flowchart LR
 | Observabilitate | **Application Insights + Log Analytics + Azure Monitor Alerts** | Loguri, trace-uri distribuite, metrici, alerte (vezi secțiunea 6). |
 | Infrastructură | **Terraform** (+ Azure CLI) | Toate resursele de mai sus sunt definite ca Infrastructure as Code. |
 
-Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor_shower_details` și `outbox`. **Planificate local:** `users`, `subscriptions` și `notifications`.
+Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor_shower_details`, `outbox` și `users`. **Planificate local:** `subscriptions` și `notifications`.
 
-- `users`: id-ul intern, plus `entra_object_id` (claim-ul `oid` din token) și emailul.
+- `users`: id-ul intern, plus `entra_object_id` (claim-ul `oid` din token, unic) și emailul, care este opțional și poate să nu fie unic. Rândul se creează la prima cerere autentificată. Rolurile nu se salvează: se citesc din token la fiecare cerere.
 - `subscriptions`: regulile de alertă: `user_id`, `event_type`, criterii (`hazardous_only`, `max_distance_km`, `min_diameter_km`, `eclipse_subtype`, `visibility_region` …) și `is_active`.
 - `notifications`: istoricul trimiterilor: `subscription_id`, `event_id`, `status`, `sent_at`. Are constrângerea `UNIQUE(subscription_id, event_id)`, ca să nu se trimită aceeași alertă de două ori.
 - `ingestion_runs`: o înregistrare pentru fiecare rulare a importului (vezi secțiunea 6).
@@ -281,7 +283,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
 
 ### 3.3 Decizii pentru etapa locală
 
-> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API și scrierea în `outbox`. Procesarea mesajelor din `outbox`, notificările, furnizorul de identitate și interfața web sunt planificate local.
+> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox` și validarea token-urilor JWT. Procesarea mesajelor din `outbox`, notificările, furnizorul de identitate și interfața web sunt planificate local.
 
 - **Fiecare serviciu Azure va sta în spatele unei interfețe mici, cu o implementare locală**, înlocuită de cea Azure în etapa finală:
 
@@ -371,7 +373,7 @@ Decizii de design:
 
 ### 4.2 Crearea unui abonament (utilizator autentificat)
 
-> **Stadiu: planificat local** (#24, #25, #27). Endpoint-ul `/api/subscriptions` nu există încă. Autentificarea prin Entra External ID este țintă Azure.
+> **Stadiu: parțial implementat.** Local există validarea token-ului și găsirea sau crearea utilizatorului după `oid` (pașii 4 și 5). Furnizorul local de identitate (#25) și endpoint-ul `/api/subscriptions` (#27) nu există încă. Autentificarea prin Entra External ID este țintă Azure.
 
 ```mermaid
 sequenceDiagram
@@ -382,7 +384,7 @@ sequenceDiagram
     participant DB as Azure SQL
 
     U->>ID: login (email + parolă / cont social)
-    ID-->>U: access token JWT (oid, email, roles)
+    ID-->>U: access token JWT (oid, opțional email și roles)
     U->>API: POST /api/subscriptions + Authorization: Bearer JWT
     API->>API: validează semnătura, issuer, audience, expirarea
     API->>DB: găsește sau creează users după oid
@@ -424,17 +426,31 @@ Limitările sursei NeoWs din secțiunea 2 rămân valabile, pentru că jobul de 
 
 ## 5. Autentificare și autorizare
 
-> **Stadiu: planificat.** În versiunea actuală API-ul nu are autentificare, iar toate endpoint-urile existente sunt publice și doar citesc date. Validarea token-urilor, rolurile și abonamentele sunt planificate local (#24–#27). Entra External ID, Managed Identity și rețeaua privată sunt țintă Azure.
+> **Stadiu: parțial implementat.** Validarea token-urilor, tabela `users` și verificarea rolului `Admin` sunt implementate local, dar niciun endpoint nu le folosește încă: toate endpoint-urile existente sunt publice și doar citesc date. Furnizorul local de identitate, endpoint-urile de admin și abonamentele sunt planificate local (#25–#27). Entra External ID, Managed Identity și rețeaua privată sunt țintă Azure.
 
 ### 5.1 Autentificare
 
 - **Utilizatori:** **Microsoft Entra External ID** (CIAM), cu login prin email/parolă sau conturi sociale. Aplicația nu stochează parole. API-ul primește un **access token JWT** și verifică semnătura (cheile publice JWKS ale tenantului), `iss`, `aud` și `exp`, folosind o dependență FastAPI (`get_current_user`). Utilizatorul este identificat prin claim-ul `oid`, care nu se schimbă, spre deosebire de email.
+- **Validarea token-ului** *(implementat local, în `app/auth/`)*. Nu depinde de furnizor: pentru furnizorul local (#25) sau pentru Entra (#49) se schimbă doar cele trei variabile `AUTH_*`.
+  - Este acceptat doar algoritmul RS256. `oid` trebuie să fie un GUID, iar token-urile emise pentru aplicații (`idtyp = app`) sunt respinse. Pentru `exp` și `nbf` există o toleranță de 60 de secunde.
+  - `AUTH_ISSUER` este valoarea exactă a claim-ului `iss`. Pentru Entra se copiază din documentul de metadate al tenantului. API-ul acceptă un singur issuer, pentru că `oid` este unic doar în interiorul unui tenant.
+  - Emailul din token este doar o adresă de contact: poate lipsi sau se poate schimba și nu este folosit pentru identificare sau pentru drepturi.
+- **Cheile publice (JWKS)** *(implementat local)* sunt păstrate în memorie și reîmprospătate după o oră. Pentru o cheie necunoscută, lista se descarcă din nou, cel mult o dată la 5 minute. Dacă serverul de chei nu răspunde, cele deja descărcate se folosesc cel mult 24 de ore, cu o nouă încercare la 30 de secunde. Cel mult 5 cereri așteaptă simultan descărcarea cheilor, iar celelalte primesc `503`, ca endpoint-urile publice să nu fie blocate.
+- **Răspunsuri:**
+
+  | Situație | Cod |
+  |---|---|
+  | token lipsă, expirat sau invalid | `401`, cu antetul `WWW-Authenticate` |
+  | token valid, fără rolul cerut | `403` |
+  | cheile publice nu pot fi obținute sau autentificarea nu este configurată | `503` |
+  | eroare de bază de date la găsirea utilizatorului | `500` |
+
 - **Servicii:** App Service și cele două Function Apps folosesc **Managed Identity**. Prin ea se autentifică la Key Vault, la Azure SQL (autentificare Entra, fără parolă SQL) și la Service Bus. În aplicație nu există connection string-uri cu secrete.
 - **Rețea:** Azure SQL nu are acces public și este accesibilă doar prin Private Endpoint din VNet. App Service și Functions folosesc VNet Integration.
 
 ### 5.2 Roluri și reguli de autorizare
 
-Rolurile vor fi definite ca *App Roles* în Entra și vor ajunge în token în claim-ul `roles`. Tabelul arată regulile țintă; coloana „Stadiu” arată ce există acum.
+Rolurile vor fi definite ca *App Roles* în Entra și vor ajunge în token în claim-ul `roles`. Coloana `User` înseamnă orice utilizator autentificat, chiar dacă token-ul nu are claim-ul `roles`, pentru că un cont nou creat nu primește automat un rol. Doar rolul `Admin` este verificat explicit, cu `require_role("Admin")`. Tabelul arată regulile țintă; coloana „Stadiu” arată ce există acum.
 
 | Acțiune | Anonim | `User` | `Admin` | Identități de serviciu | Stadiu |
 |---|:-:|:-:|:-:|:-:|---|
@@ -457,7 +473,7 @@ Reguli de autorizare (regula 2 este deja respectată, celelalte sunt planificate
    - notifier-ul: citire pe `subscriptions` și scriere pe `notifications`.
 4. **Limitări anti-abuz:**
    - număr maxim de abonamente active per utilizator (de exemplu 20);
-   - emailul este cel verificat de Entra;
+   - emailurile se trimit doar la o adresă verificată; claim-ul `email` din token nu garantează acest lucru, deci metoda de verificare trebuie stabilită înainte de trimiterea emailurilor reale (#50);
    - fiecare email conține un link de dezabonare cu token semnat și cu termen de expirare, care funcționează fără login;
    - rate limiting pe endpoint-urile anonime.
 
@@ -525,7 +541,7 @@ Alertele vor trimite email administratorului printr-un *Action Group*.
 
 **Folosite acum:**
 
-- **Backend:** Python 3.13, FastAPI, Pydantic, SQLAlchemy, Alembic, httpx, BeautifulSoup
+- **Backend:** Python 3.13, FastAPI, Pydantic, SQLAlchemy, Alembic, httpx, PyJWT, BeautifulSoup
 - **Bază de date locală:** SQLite
 - **Programarea importurilor:** APScheduler (worker-ul local)
 - **Testare:** pytest (cu mock pentru sursele externe)

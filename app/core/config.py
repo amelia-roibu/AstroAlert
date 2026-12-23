@@ -22,6 +22,12 @@ def default_database_url() -> str:
 # o valoare goala inseamna baza implicita
 DATABASE_URL = os.getenv("DATABASE_URL") or default_database_url()
 
+# validarea token-urilor JWT; valorile nu sunt secrete (API-ul foloseste doar chei publice)
+# daca lipseste una, endpoint-urile protejate raspund 503, iar cele publice functioneaza normal
+AUTH_ISSUER = os.getenv("AUTH_ISSUER") or None
+AUTH_AUDIENCE = os.getenv("AUTH_AUDIENCE") or None
+AUTH_JWKS_URL = os.getenv("AUTH_JWKS_URL") or None
+
 NASA_API_KEY = os.getenv("NASA_API_KEY")
 NASA_API_URL = "https://api.nasa.gov/neo/rest/v1/feed"
 
