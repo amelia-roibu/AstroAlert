@@ -17,8 +17,8 @@ Platforma centralizează informații despre diferite fenomene astronomice. Utili
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT și tabela `users` (încă nefolosite de vreun endpoint), testele |
-| **Planificat local** | procesarea mesajelor din `outbox`, furnizorul local de identitate și login-ul, abonamentele, notificările, endpoint-urile de admin, logurile JSON, reîncercarea automată, interfața web |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare) și `GET /api/me`, testele |
+| **Planificat local** | procesarea mesajelor din `outbox`, abonamentele, notificările, endpoint-urile de admin, logurile JSON, reîncercarea automată, interfața web |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
 ## Pornire locală (Quick Start)
@@ -66,6 +66,8 @@ API-ul, joburile și Alembic citesc aceeași configurare din fișierul `.env`. V
 | `DONKI_BASE_URL` | serverul CCMC | adresa NASA DONKI; nu cere cheie |
 | `DONKI_LOOKBACK_DAYS` | `30` | câte zile importă `solar-flares` și `cmes` (1–60) |
 | `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | goale | validarea token-urilor JWT (secțiunea 5.1); nu sunt secrete și nu sunt necesare pentru endpoint-urile publice |
+| `APP_ENV` | goală | doar valoarea exactă `development` activează furnizorul local de identitate (pasul 5); nu se setează niciodată pe un server public |
+| `DEV_IDENTITY_PASSWORD` | goală | parola comună a utilizatorilor locali predefiniți; fără ea login-ul local răspunde `503` |
 
 ### 3. Crearea bazei de date
 
@@ -133,6 +135,18 @@ Documentația interactivă (Swagger) este la <http://127.0.0.1:8000/docs>, iar `
 | CME | <http://127.0.0.1:8000/api/cmes?min_speed_km_s=500> |
 
 Fără `start_date` și `end_date`, NEO afișează ziua curentă și următoarele 7 zile, iar exploziile solare și CME ultimele 30 de zile. Dacă importul a fost făcut cu mai multe zile în urmă, rulează din nou joburile sau trimite explicit intervalul, de exemplu `/api/cmes?start_date=2026-12-01&end_date=2026-12-20`.
+
+**Login local (opțional).** Singurul endpoint care cere autentificare este `GET /api/me`. Pentru a-l încerca fără Entra, adaugă în `.env` aceste linii (sunt comentate la finalul `.env.example`) și alege o parolă:
+
+```
+APP_ENV=development
+DEV_IDENTITY_PASSWORD=<o parolă aleasă de tine>
+AUTH_ISSUER=http://127.0.0.1:8000/dev/identity
+AUTH_AUDIENCE=astroalert-api
+AUTH_JWKS_URL=http://127.0.0.1:8000/dev/identity/jwks
+```
+
+Portul din adrese trebuie să fie cel pe care rulează API-ul. Dacă în terminal este setat `HTTP_PROXY`, adaugă `NO_PROXY=127.0.0.1,localhost`, pentru că API-ul își descarcă singur cheile de la această adresă. După repornirea API-ului, în Swagger: `POST /dev/identity/login` cu utilizatorul `user`, `user2` sau `admin`, apoi copiază `access_token` în **Authorize** și apelează `GET /api/me`. Token-ul este valabil o oră. Detaliile și limitele sunt în secțiunea 5.1.
 
 ### 6. Testele
 
@@ -283,7 +297,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
 
 ### 3.3 Decizii pentru etapa locală
 
-> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox` și validarea token-urilor JWT. Procesarea mesajelor din `outbox`, notificările, furnizorul de identitate și interfața web sunt planificate local.
+> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox`, validarea token-urilor JWT și furnizorul local de identitate. Procesarea mesajelor din `outbox`, notificările și interfața web sunt planificate local.
 
 - **Fiecare serviciu Azure va sta în spatele unei interfețe mici, cu o implementare locală**, înlocuită de cea Azure în etapa finală:
 
@@ -293,7 +307,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
   | Functions (Timer trigger) | un worker local care programează joburile (`python -m app.worker`, APScheduler) | implementat local |
   | Service Bus | tabela `outbox`, citită de notifier | scrierea: implementată local; citirea: planificată local (#30) |
   | Communication Services Email | emailuri scrise ca fișiere `.eml` într-un folder configurabil | planificat local (#29) |
-  | Entra External ID | un furnizor de identitate de dezvoltare, care emite token-uri JWT locale | planificat local (#25) |
+  | Entra External ID | un furnizor de identitate de dezvoltare, care emite token-uri JWT locale | implementat local |
   | Key Vault | fișierul `.env` | implementat local |
 
 - **Outbox tranzacțional** *(scrierea este implementată local, procesarea este planificată local)*. Un eveniment nou NEO sau DONKI și mesajul lui se scriu în aceeași tranzacție, deci evenimentul nu poate fi salvat fără mesajul de notificare. Evenimentele care existau în baza de date înainte de introducerea tabelei nu primesc mesaje. Service Bus este doar mijlocul de transport.
@@ -373,7 +387,7 @@ Decizii de design:
 
 ### 4.2 Crearea unui abonament (utilizator autentificat)
 
-> **Stadiu: parțial implementat.** Local există validarea token-ului și găsirea sau crearea utilizatorului după `oid` (pașii 4 și 5). Furnizorul local de identitate (#25) și endpoint-ul `/api/subscriptions` (#27) nu există încă. Autentificarea prin Entra External ID este țintă Azure.
+> **Stadiu: parțial implementat.** Local există login-ul prin furnizorul de dezvoltare (pașii 1 și 2), validarea token-ului și găsirea sau crearea utilizatorului după `oid` (pașii 4 și 5). Endpoint-ul `/api/subscriptions` (#27) nu există încă. Autentificarea prin Entra External ID este țintă Azure.
 
 ```mermaid
 sequenceDiagram
@@ -426,7 +440,7 @@ Limitările sursei NeoWs din secțiunea 2 rămân valabile, pentru că jobul de 
 
 ## 5. Autentificare și autorizare
 
-> **Stadiu: parțial implementat.** Validarea token-urilor, tabela `users` și verificarea rolului `Admin` sunt implementate local, dar niciun endpoint nu le folosește încă: toate endpoint-urile existente sunt publice și doar citesc date. Furnizorul local de identitate, endpoint-urile de admin și abonamentele sunt planificate local (#25–#27). Entra External ID, Managed Identity și rețeaua privată sunt țintă Azure.
+> **Stadiu: parțial implementat.** Validarea token-urilor, tabela `users`, verificarea rolului `Admin` și furnizorul local de identitate sunt implementate local. Doar `GET /api/me` cere autentificare; rolul `Admin` nu este cerut încă de niciun endpoint. Endpoint-urile de admin și abonamentele sunt planificate local (#26, #27). Entra External ID, Managed Identity și rețeaua privată sunt țintă Azure.
 
 ### 5.1 Autentificare
 
@@ -436,6 +450,13 @@ Limitările sursei NeoWs din secțiunea 2 rămân valabile, pentru că jobul de 
   - `AUTH_ISSUER` este valoarea exactă a claim-ului `iss`. Pentru Entra se copiază din documentul de metadate al tenantului. API-ul acceptă un singur issuer, pentru că `oid` este unic doar în interiorul unui tenant.
   - Emailul din token este doar o adresă de contact: poate lipsi sau se poate schimba și nu este folosit pentru identificare sau pentru drepturi.
 - **Cheile publice (JWKS)** *(implementat local)* sunt păstrate în memorie și reîmprospătate după o oră. Pentru o cheie necunoscută, lista se descarcă din nou, cel mult o dată la 5 minute. Dacă serverul de chei nu răspunde, cele deja descărcate se folosesc cel mult 24 de ore, cu o nouă încercare la 30 de secunde. Cel mult 5 cereri așteaptă simultan descărcarea cheilor, iar celelalte primesc `503`, ca endpoint-urile publice să nu fie blocate.
+- **Furnizorul local de identitate** *(implementat local, în `app/dev_identity/`)* înlocuiește Entra doar pe calculatorul dezvoltatorului. Token-urile lui trec prin aceeași validare, iar `app/auth/` nu depinde de el.
+  - Este încărcat doar când `APP_ENV` este exact `development`. În rest, rutele `/dev/identity/*` nu există. Dacă `AUTH_ISSUER` și `AUTH_JWKS_URL` nu indică propriile adrese locale, de exemplu lângă setările Entra, răspunde `503` și nu emite token-uri.
+  - Acceptă cereri doar de pe același calculator (`127.0.0.1` și `::1`), chiar dacă serverul ascultă pe `0.0.0.0`; login-ul și cheile răspund altfel cu `403`. Refuză și cererile cu antete de proxy sau trimise către alt nume decât `localhost`. Un proxy local care nu adaugă aceste antete ar ascunde însă adresa reală, deci API-ul nu se publică prin proxy sau tunel cât timp modul de dezvoltare este activ.
+  - **Parola este comună** pentru `user`, `user2` și `admin`. Cine o știe poate intra ca oricare dintre ei, inclusiv ca `Admin`. Utilizatorii separă identitățile pentru teste, nu protejează conturi. Nu există înregistrare, revocare sau limită de încercări.
+  - Cheia de semnare (RSA, 2048 de biți) este creată la prima folosire în `.dev-identity/signing-key.pem`, ignorat de Git, și păstrată între reporniri. Cine o poate citi poate crea token-uri pentru orice utilizator local. O cheie invalidă nu este înlocuită automat: login-ul răspunde `503`, iar logul arată fișierul. Pentru o cheie nouă se șterge fișierul și se repornește API-ul, iar token-urile vechi devin invalide.
+  - Pe Linux și macOS cheia este refuzată dacă o pot accesa și alți utilizatori (`chmod 600` rezolvă). Pe Windows folderul este creat cu acces doar pentru utilizatorul curent, administratori și sistem. Permisiunile nu sunt reverificate ulterior, iar un folder creat manual le păstrează pe ale lui.
+  - Nu demonstrează comportamentul Entra. Token-urile locale conțin `scp`, dar API-ul nu îl cere. Dacă un token real emis pentru o aplicație nu are `idtyp`, el ar fi acceptat ca utilizator; verificarea cu un tenant real rămâne în #49.
 - **Răspunsuri:**
 
   | Situație | Cod |
@@ -456,6 +477,7 @@ Rolurile vor fi definite ca *App Roles* în Entra și vor ajunge în token în c
 |---|:-:|:-:|:-:|:-:|---|
 | `GET /`, `GET /health`, `GET /health/ready`, documentația API (`/docs`) | ✅ | ✅ | ✅ | – | implementat local |
 | Citire evenimente (`GET /api/neo`, `/api/eclipses/solar`, `/api/eclipses/lunar`, `/api/meteor-showers`, `/api/solar-flares`, `/api/cmes`) | ✅ *(rate limiting planificat, #38)* | ✅ | ✅ | – | implementat local |
+| Propriul email și propriile roluri (`GET /api/me`) | ❌ | ✅ | ✅ | – | implementat local |
 | Creare / citire / modificare / ștergere abonamente **proprii** (`/api/subscriptions`) | ❌ | ✅ | ✅ | – | planificat local (#27) |
 | Abonamentele **altor** utilizatori | ❌ | ❌ | ✅ citire | – | planificat local (#27) |
 | Istoricul propriilor notificări (`GET /api/me/notifications`) | ❌ | ✅ | ✅ | – | planificat local (#33) |

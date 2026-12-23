@@ -13,6 +13,9 @@ venv/
 .env.*
 !.env.example
 
+# Local signing key of the development identity provider
+.dev-identity/
+
 # Local database
 *.db
 *.sqlite

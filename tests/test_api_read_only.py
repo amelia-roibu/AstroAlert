@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 import app.services.nasa as nasa
 import app.services.nasa_donki as nasa_donki
 import app.services.nasa_eclipses as nasa_eclipses
+from app.auth.dependencies import CurrentUser, get_current_user
 from app.database.connection import Base, get_db
 from app.main import app
 
@@ -57,11 +58,13 @@ def test_every_get_endpoint_works_without_contacting_nasa(tmp_path, monkeypatch)
             yield db
 
     app.dependency_overrides[get_db] = override_get_db
+    # endpoint-urile protejate sunt verificate cu un utilizator deja autentificat
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(1, "oid", None, frozenset())
     try:
         client = TestClient(app)
         paths = get_endpoints()
         assert {"/", "/health", "/health/ready", "/api/neo", "/api/eclipses/solar", "/api/eclipses/lunar",
-                "/api/meteor-showers", "/api/solar-flares", "/api/cmes"} <= set(paths)
+                "/api/meteor-showers", "/api/solar-flares", "/api/cmes", "/api/me"} <= set(paths)
         for path in paths:
             # endpoint-urile pe an au parametrul year obligatoriu
             query = "?year=2024" if path.startswith(("/api/eclipses", "/api/meteor-showers")) else ""

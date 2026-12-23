@@ -294,7 +294,8 @@ def test_public_endpoints_do_not_need_a_token(configure, session_factory, monkey
         assert client.get(path, headers=headers).status_code == 200, path
 
 
-def test_public_api_declares_no_security_scheme():
-    schema = public_app.openapi()
-    assert "securitySchemes" not in schema.get("components", {})
-    assert not any("security" in operation for path in schema["paths"].values() for operation in path.values())
+def test_only_the_current_user_endpoint_requires_a_token():
+    paths = public_app.openapi()["paths"]
+    protected = {path for path, operations in paths.items()
+                 if any("security" in operation for operation in operations.values())}
+    assert protected == {"/api/me"}
