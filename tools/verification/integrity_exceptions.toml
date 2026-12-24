@@ -1,0 +1,18 @@
+# Exceptii pentru tools/verification/check_test_integrity.py.
+#
+# O exceptie conteaza doar in PR-ul care o adauga: intrarile care exista deja pe branch-ul
+# de baza raman ca istoric si nu mai justifica nimic. Intrarile vechi nu se modifica.
+# O intrare acopera un singur fisier + regula + test.
+#
+# Reguli: deleted-test-file, removed-test, new-exclusion, pytest-config, ci-command, unparsable.
+# "test" e obligatoriu la removed-test si new-exclusion, exact cum apare in raport
+# (Clasa::nume, sau "<module>" pentru un marcaj pe tot fisierul).
+#
+# Exemplu:
+#
+# [[exception]]
+# file = "tests/test_example.py"
+# rule = "removed-test"
+# test = "test_old_behaviour"
+# reason = "The endpoint was removed in this PR, so there is nothing left to test."
+# approved_by = "reviewer name"   # optional

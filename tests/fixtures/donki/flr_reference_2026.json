@@ -1,0 +1,25 @@
+{
+  "provenance": {
+    "source": "NASA CCMC DONKI, solar flares (FLR)",
+    "url": "https://ccmc.gsfc.nasa.gov/DONKI-API/get/FLR?startDate=2026-11-26&endDate=2026-12-12&catalog=M2M_CATALOG&version=Latest",
+    "retrieved": "2026-12-24",
+    "period": "2026-11-26 to 2026-12-12, all 11 events",
+    "fields": "flrID, beginTime, peakTime, endTime, classType, activeRegionNum, versionId; the other fields are removed",
+    "units": "UTC; GOES class",
+    "tolerance": "exact: this is the client input",
+    "limitations": "DONKI entries can be revised later; this is the version of the retrieval date."
+  },
+  "events": [
+    {"flrID": "2026-11-26T04:58:00-FLR-001", "beginTime": "2026-11-26T04:58Z", "peakTime": "2026-11-26T05:07Z", "endTime": "2026-11-26T05:10Z", "classType": "B6.4", "activeRegionNum": 14584, "versionId": 2},
+    {"flrID": "2026-11-26T07:35:00-FLR-001", "beginTime": "2026-11-26T07:35Z", "peakTime": "2026-11-26T07:39Z", "endTime": "2026-11-26T07:41Z", "classType": "B2.5", "activeRegionNum": 14584, "versionId": 2},
+    {"flrID": "2026-11-26T09:54:00-FLR-001", "beginTime": "2026-11-26T09:54Z", "peakTime": "2026-11-26T10:02Z", "endTime": "2026-11-26T10:04Z", "classType": "B2.7", "activeRegionNum": 14584, "versionId": 2},
+    {"flrID": "2026-11-27T14:02:00-FLR-001", "beginTime": "2026-11-27T14:02Z", "peakTime": "2026-11-27T14:13Z", "endTime": "2026-11-27T14:25Z", "classType": "C1.6", "activeRegionNum": 14584, "versionId": 1},
+    {"flrID": "2026-11-27T18:41:00-FLR-001", "beginTime": "2026-11-27T18:41Z", "peakTime": "2026-11-27T18:49Z", "endTime": "2026-11-27T18:53Z", "classType": "C3.9", "activeRegionNum": 14584, "versionId": 1},
+    {"flrID": "2026-12-02T14:58:00-FLR-001", "beginTime": "2026-12-02T14:58Z", "peakTime": "2026-12-02T15:08Z", "endTime": "2026-12-02T15:12Z", "classType": "M1.1", "activeRegionNum": 14588, "versionId": 2},
+    {"flrID": "2026-12-03T05:03:00-FLR-001", "beginTime": "2026-12-03T05:03Z", "peakTime": "2026-12-03T05:20Z", "endTime": "2026-12-03T05:28Z", "classType": "M1.0", "activeRegionNum": 14588, "versionId": 2},
+    {"flrID": "2026-12-05T22:26:00-FLR-001", "beginTime": "2026-12-05T22:26Z", "peakTime": "2026-12-05T22:54Z", "endTime": "2026-12-05T23:29Z", "classType": "C1.5", "activeRegionNum": 14589, "versionId": 1},
+    {"flrID": "2026-12-06T17:17:00-FLR-001", "beginTime": "2026-12-06T17:17Z", "peakTime": "2026-12-06T17:24Z", "endTime": "2026-12-06T17:33Z", "classType": "C1.4", "activeRegionNum": 14590, "versionId": 2},
+    {"flrID": "2026-12-10T05:16:00-FLR-001", "beginTime": "2026-12-10T05:16Z", "peakTime": "2026-12-10T05:21Z", "endTime": "2026-12-10T05:27Z", "classType": "C1.4", "activeRegionNum": 14588, "versionId": 1},
+    {"flrID": "2026-12-12T00:08:00-FLR-001", "beginTime": "2026-12-12T00:08Z", "peakTime": "2026-12-12T00:35Z", "endTime": "2026-12-12T00:55Z", "classType": "C9.7", "activeRegionNum": 14590, "versionId": 2}
+  ]
+}

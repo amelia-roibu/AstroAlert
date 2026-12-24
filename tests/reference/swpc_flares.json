@@ -1,0 +1,66 @@
+{
+  "provenance": {
+    "source": "NOAA Space Weather Prediction Center: edited events (XRA rows) and GOES primary X-ray flares of the last 7 days",
+    "url": [
+      "https://services.swpc.noaa.gov/json/edited_events.json",
+      "https://services.swpc.noaa.gov/json/goes/primary/xray-flares-7-day.json"
+    ],
+    "retrieved": "2026-12-24",
+    "period": "events 2026-11-26 to 2026-12-12; measured flux 2026-12-17 to 2026-12-23",
+    "fields": "events: max_datetime, particulars1 (class), particulars10 (peak flux, 2 digits), region, observatory, one row per satellite; measured: max_time, max_class, max_xrlong",
+    "units": "UTC; GOES class; flux 0.1-0.8 nm in W/m^2; region without its first digit (4588 = NOAA 14588)",
+    "tolerance": {
+      "peak_minutes": 0,
+      "class_magnitude": 0.1,
+      "region_offset": 10000
+    },
+    "limitations": "DONKI and SWPC most likely use the same GOES measurements, so this is a cross-check of two records, not an independent observation. The class is the measured flux truncated to 0.1 of its letter. The unrounded flux (max_xrlong) was available only for B flares in that week; for C and M the check uses the 2-digit flux of the event list. Both files are rolling windows: the same rows cannot be downloaded again later."
+  },
+  "events": [
+    {"peak": "2026-11-26T05:07", "class": "B6.4", "flux_w_m2": 6.4e-07, "region": null, "observatory": "G18"},
+    {"peak": "2026-11-26T05:07", "class": "B6.4", "flux_w_m2": 6.4e-07, "region": null, "observatory": "G19"},
+    {"peak": "2026-11-26T07:39", "class": "B2.5", "flux_w_m2": 2.5e-07, "region": null, "observatory": "G18"},
+    {"peak": "2026-11-26T07:39", "class": "B2.5", "flux_w_m2": 2.5e-07, "region": null, "observatory": "G19"},
+    {"peak": "2026-11-26T10:02", "class": "B2.7", "flux_w_m2": 2.7e-07, "region": null, "observatory": "G18"},
+    {"peak": "2026-11-26T10:02", "class": "B2.7", "flux_w_m2": 2.7e-07, "region": null, "observatory": "G19"},
+    {"peak": "2026-11-27T14:13", "class": "C1.6", "flux_w_m2": 1.6e-06, "region": 4584, "observatory": "G18"},
+    {"peak": "2026-11-27T14:13", "class": "C1.6", "flux_w_m2": 1.6e-06, "region": 4584, "observatory": "G19"},
+    {"peak": "2026-11-27T18:49", "class": "C3.9", "flux_w_m2": 3.9e-06, "region": 4584, "observatory": "G18"},
+    {"peak": "2026-11-27T18:49", "class": "C3.9", "flux_w_m2": 3.9e-06, "region": 4584, "observatory": "G19"},
+    {"peak": "2026-12-02T15:08", "class": "M1.1", "flux_w_m2": 1.1e-05, "region": 4588, "observatory": "G18"},
+    {"peak": "2026-12-02T15:08", "class": "M1.1", "flux_w_m2": 1.1e-05, "region": 4588, "observatory": "G19"},
+    {"peak": "2026-12-03T05:20", "class": "M1.0", "flux_w_m2": 1e-05, "region": 4588, "observatory": "G18"},
+    {"peak": "2026-12-03T05:20", "class": "M1.0", "flux_w_m2": 1e-05, "region": 4588, "observatory": "G19"},
+    {"peak": "2026-12-05T22:54", "class": "C1.5", "flux_w_m2": 1.5e-06, "region": 4589, "observatory": "G18"},
+    {"peak": "2026-12-05T22:54", "class": "C1.5", "flux_w_m2": 1.5e-06, "region": 4589, "observatory": "G19"},
+    {"peak": "2026-12-06T17:24", "class": "C1.4", "flux_w_m2": 1.4e-06, "region": 4590, "observatory": "G18"},
+    {"peak": "2026-12-06T17:24", "class": "C1.3", "flux_w_m2": 1.3e-06, "region": null, "observatory": "G19"},
+    {"peak": "2026-12-10T05:21", "class": "C1.4", "flux_w_m2": 1.4e-06, "region": 4588, "observatory": "G18"},
+    {"peak": "2026-12-10T05:21", "class": "C1.4", "flux_w_m2": 1.4e-06, "region": 4588, "observatory": "G19"},
+    {"peak": "2026-12-12T00:35", "class": "C9.7", "flux_w_m2": 9.7e-06, "region": 4590, "observatory": "G18"},
+    {"peak": "2026-12-12T00:35", "class": "C9.8", "flux_w_m2": 9.8e-06, "region": 4590, "observatory": "G19"}
+  ],
+  "measured": [
+    {"peak": "2026-12-17T19:45", "class": "B4.4", "flux_w_m2": 4.4288157141636475e-07},
+    {"peak": "2026-12-17T23:11", "class": "B1.9", "flux_w_m2": 1.949646275534178e-07},
+    {"peak": "2026-12-17T23:22", "class": "B1.8", "flux_w_m2": 1.8759907050025504e-07},
+    {"peak": "2026-12-18T00:10", "class": "B1.9", "flux_w_m2": 1.9019242358808697e-07},
+    {"peak": "2026-12-18T08:15", "class": "B8.0", "flux_w_m2": 8.057409104367252e-07},
+    {"peak": "2026-12-18T09:02", "class": "B4.3", "flux_w_m2": 4.3350195255698054e-07},
+    {"peak": "2026-12-18T09:47", "class": "B7.8", "flux_w_m2": 7.866310625104234e-07},
+    {"peak": "2026-12-18T10:45", "class": "B3.4", "flux_w_m2": 3.4477369581509265e-07},
+    {"peak": "2026-12-18T12:19", "class": "B5.7", "flux_w_m2": 5.783292635896942e-07},
+    {"peak": "2026-12-18T13:18", "class": "B2.5", "flux_w_m2": 2.5108406020990515e-07},
+    {"peak": "2026-12-18T21:16", "class": "B2.7", "flux_w_m2": 2.740081299634767e-07},
+    {"peak": "2026-12-21T17:20", "class": "B2.5", "flux_w_m2": 2.5463199904152134e-07},
+    {"peak": "2026-12-21T21:28", "class": "B3.4", "flux_w_m2": 3.488432867015945e-07},
+    {"peak": "2026-12-22T01:33", "class": "B4.5", "flux_w_m2": 4.54559341278582e-07},
+    {"peak": "2026-12-22T11:54", "class": "B2.7", "flux_w_m2": 2.759504127425316e-07},
+    {"peak": "2026-12-22T16:30", "class": "B2.9", "flux_w_m2": 2.9691216241189977e-07},
+    {"peak": "2026-12-23T06:00", "class": "B4.2", "flux_w_m2": 4.2766149022099853e-07},
+    {"peak": "2026-12-23T09:04", "class": "B3.0", "flux_w_m2": 3.0929797389944724e-07},
+    {"peak": "2026-12-23T12:55", "class": "B7.5", "flux_w_m2": 7.531926939918776e-07},
+    {"peak": "2026-12-23T16:47", "class": "B3.0", "flux_w_m2": 3.079688326579344e-07},
+    {"peak": "2026-12-23T17:18", "class": "B3.0", "flux_w_m2": 3.036396662992047e-07}
+  ]
+}
