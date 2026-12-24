@@ -1,0 +1,18 @@
+{
+  "provenance": {
+    "source": "NASA Eclipse Web Site, decade tables (Fred Espenak, NASA GSFC)",
+    "url": [
+      "https://eclipse.gsfc.nasa.gov/SEdecade/SEdecade2011.html",
+      "https://eclipse.gsfc.nasa.gov/SEdecade/SEdecade2021.html",
+      "https://eclipse.gsfc.nasa.gov/SEdecade/SEdecade2031.html",
+      "https://eclipse.gsfc.nasa.gov/SEdecade/SEdecade2041.html",
+      "https://eclipse.gsfc.nasa.gov/LEdecade/LEdecade2011.html"
+    ],
+    "retrieved": "2026-12-24",
+    "period": "solar 2011-2050, lunar 2011-2020",
+    "fields": "first <table> of each page, markup unchanged: date, TD of greatest eclipse, type, Saros, magnitude, duration, region",
+    "units": "dates and times in Terrestrial Dynamical Time; magnitude dimensionless (umbral for lunar)",
+    "tolerance": "exact: this is the parser input",
+    "limitations": "The rest of each page is removed. Lunar pages after 2020 are not included, so lunar dates of 2021-2050 are not checked offline."
+  }
+}

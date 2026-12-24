@@ -1,0 +1,34 @@
+{
+  "provenance": {
+    "source": "IMO Meteor Shower Calendar 2026, IMO INFO(3-25): Table 5 (page 25) and the text about each shower",
+    "url": "https://www.imo.net/files/meteor-shower/cal2026.pdf",
+    "retrieved": "2026-12-24",
+    "period": "2026",
+    "fields": "Table 5 rows of the nine showers, transcribed from the page image; peak_times = moments of maximum printed in the text (PER is an interval)",
+    "units": "month-day; degrees J2000; pre-atmospheric speed in km/s; ZHR per hour; peak times in UT",
+    "tolerance": {
+      "table": "exact",
+      "peak_time_longitude_deg": 0.05
+    },
+    "limitations": "The table is the source used by the application, so it only detects transcription errors, not IMO errors. The activity period and the ZHR have no other reference here. The text gives no hour for ETA, SDA and ORI. The longitude tolerance covers times rounded to the hour (0.02 deg) and longitudes rounded to 0.1 deg; 0.05 deg is about 70 minutes."
+  },
+  "showers": [
+    {"code": "QUA", "iau_number": 10, "activity_start": "12-28", "activity_end": "01-12", "reference_max": "01-03", "solar_longitude": "283.15", "radiant_ra_deg": 230, "radiant_dec_deg": 49, "velocity_km_s": 41, "zhr": 80},
+    {"code": "LYR", "iau_number": 6, "activity_start": "04-14", "activity_end": "04-30", "reference_max": "04-22", "solar_longitude": "32.32", "radiant_ra_deg": 271, "radiant_dec_deg": 34, "velocity_km_s": 49, "zhr": 18},
+    {"code": "ETA", "iau_number": 31, "activity_start": "04-19", "activity_end": "05-28", "reference_max": "05-06", "solar_longitude": "45.5", "radiant_ra_deg": 338, "radiant_dec_deg": -1, "velocity_km_s": 66, "zhr": 50},
+    {"code": "SDA", "iau_number": 5, "activity_start": "07-12", "activity_end": "08-23", "reference_max": "07-31", "solar_longitude": "128", "radiant_ra_deg": 340, "radiant_dec_deg": -16, "velocity_km_s": 41, "zhr": 25},
+    {"code": "PER", "iau_number": 7, "activity_start": "07-17", "activity_end": "08-24", "reference_max": "08-13", "solar_longitude": "140.0", "radiant_ra_deg": 48, "radiant_dec_deg": 58, "velocity_km_s": 59, "zhr": 100},
+    {"code": "ORI", "iau_number": 8, "activity_start": "10-02", "activity_end": "11-07", "reference_max": "10-21", "solar_longitude": "208", "radiant_ra_deg": 95, "radiant_dec_deg": 16, "velocity_km_s": 66, "zhr": 20},
+    {"code": "LEO", "iau_number": 13, "activity_start": "11-06", "activity_end": "11-30", "reference_max": "11-17", "solar_longitude": "235.27", "radiant_ra_deg": 152, "radiant_dec_deg": 22, "velocity_km_s": 71, "zhr": 15},
+    {"code": "GEM", "iau_number": 4, "activity_start": "12-04", "activity_end": "12-20", "reference_max": "12-14", "solar_longitude": "262.2", "radiant_ra_deg": 112, "radiant_dec_deg": 33, "velocity_km_s": 35, "zhr": 150},
+    {"code": "URS", "iau_number": 15, "activity_start": "12-17", "activity_end": "12-26", "reference_max": "12-22", "solar_longitude": "270.7", "radiant_ra_deg": 217, "radiant_dec_deg": 76, "velocity_km_s": 33, "zhr": 10}
+  ],
+  "peak_times": [
+    {"code": "QUA", "from": "2026-01-03T21:00", "to": "2026-01-03T21:00"},
+    {"code": "LYR", "from": "2026-04-22T19:40", "to": "2026-04-22T19:40"},
+    {"code": "PER", "from": "2026-08-13T02:00", "to": "2026-08-13T04:00"},
+    {"code": "LEO", "from": "2026-11-17T23:45", "to": "2026-11-17T23:45"},
+    {"code": "GEM", "from": "2026-12-14T14:00", "to": "2026-12-14T14:00"},
+    {"code": "URS", "from": "2026-12-22T22:00", "to": "2026-12-22T22:00"}
+  ]
+}

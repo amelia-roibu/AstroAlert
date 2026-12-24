@@ -95,6 +95,34 @@ def test_fetch_neo_feed_when_nasa_is_unreachable(monkeypatch):
         nasa_service.fetch_neo_feed(date(2026, 11, 10), API_KEY)
 
 
+@pytest.mark.parametrize("timeout_error", [httpx.ReadTimeout, httpx.ConnectTimeout])
+def test_fetch_neo_feed_when_nasa_times_out(monkeypatch, timeout_error):
+    def handler(request):
+        raise timeout_error("timed out", request=request)
+
+    use_nasa_handler(monkeypatch, nasa_service, handler)
+
+    with pytest.raises(NasaUnavailableError) as error_info:
+        nasa_service.fetch_neo_feed(date(2026, 11, 10), API_KEY)
+
+    assert API_KEY not in str(error_info.value)
+
+
+def test_fetch_neo_feed_waits_a_reasonable_time(monkeypatch):
+    # MockTransport nu aplica timeout-ul, deci se verifica valorile trimise cu cererea
+    timeouts = []
+
+    def handler(request):
+        timeouts.append(request.extensions["timeout"])
+        return httpx.Response(200, json=NEO_FEED)
+
+    use_nasa_handler(monkeypatch, nasa_service, handler)
+    nasa_service.fetch_neo_feed(date(2026, 11, 10), API_KEY)
+
+    assert set(timeouts[0]) == {"connect", "read", "write", "pool"}
+    assert all(seconds is not None and 5 <= seconds <= 60 for seconds in timeouts[0].values())
+
+
 def test_fetch_neo_feed_keeps_the_nasa_status_code(monkeypatch):
     use_nasa_handler(monkeypatch, nasa_service, respond_with({"status_code": 429}))
 
