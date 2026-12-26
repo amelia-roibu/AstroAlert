@@ -167,6 +167,23 @@ pytest -m network
 
 Prima comandă rulează suita obișnuită, cu sursele externe simulate și pe baze de date temporare, fără să atingă `astroalert.db`. A doua rulează separat testele marcate `network`, care contactează serverele NASA reale și au nevoie de internet (dar nu de cheie).
 
+**Integritatea testelor.** Înaintea unui PR se verifică dacă modificările slăbesc suita:
+
+```bash
+git fetch origin
+python tools/verification/check_test_integrity.py --base origin/main
+```
+
+Scriptul compară fișierele din folderul de lucru, inclusiv cele fără commit, cu punctul în care branch-ul s-a desprins din `origin/main`. Are nevoie de istoricul Git complet. Citește testele fără să le ruleze, deci nu înlocuiește `pytest`.
+
+| Cod de ieșire | Semnificație |
+|---|---|
+| `0` | nicio încălcare nejustificată; pot exista avertismente, care trebuie citite |
+| `1` | încălcări nejustificate: teste șterse, excluderi noi (`skip`, `xfail`, `network`), setări pytest schimbate, comenzi de test scoase din CI sau teste care nu mai pot fi citite |
+| `2` | verificarea nu s-a putut face, deci nu este un rezultat bun |
+
+O încălcare intenționată se justifică în `tools/verification/integrity_exceptions.toml`, cu fișierul, regula și motivul. Excepția este valabilă doar în PR-ul care o adaugă. Scriptul rulează și în GitHub Actions, la fiecare PR. Nu detectează orice slăbire, de exemplu o toleranță mai mare sau o valoare așteptată schimbată, deci recenzia rămâne necesară.
+
 ## 2. Funcționalități
 
 Platforma integrează cinci categorii de evenimente astronomice, toate implementate local, și va avea abonamente cu notificări:
@@ -229,7 +246,7 @@ Backend-ul este scris în **Python / FastAPI** și are o structură pe straturi:
 |---|---|---|
 | API | endpoint-uri REST, validarea parametrilor, coduri de eroare | `app/routers/` |
 | Joburi | importul fiecărei surse, pornit din linia de comandă | `app/jobs/` |
-| Autentificare | validarea token-urilor JWT, cheile publice (JWKS), utilizatorul curent și rolurile; încă nefolosită de endpoint-uri | `app/auth/` |
+| Autentificare | validarea token-urilor JWT, cheile publice (JWKS), utilizatorul curent și rolurile; folosită de `GET /api/me` și de endpoint-urile de admin, iar endpoint-urile de evenimente rămân publice | `app/auth/` |
 | Servicii | apelarea NASA, parsare/normalizare, filtrare, persistență | `app/services/` |
 | Date | modele SQLAlchemy și migrări Alembic | `app/models/`, `migrations/` |
 | Contracte | scheme Pydantic pentru request/response | `app/schemas/` |
