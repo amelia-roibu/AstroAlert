@@ -15,7 +15,7 @@ import app.services.nasa_eclipses as nasa_eclipses
 from app.auth.dependencies import CurrentUser, get_current_user
 from app.database.connection import Base, get_db
 from app.main import app
-from app.models import IngestionRun
+from app.models import IngestionRun, Subscription, User
 
 ROUTERS_DIR = Path(__file__).resolve().parents[1] / "app" / "routers"
 
@@ -58,6 +58,10 @@ def test_every_get_endpoint_works_without_contacting_nasa(tmp_path, monkeypatch)
     # rularea citita de endpoint-ul de detalii
     with session_factory() as db:
         db.add(IngestionRun(id=1, source="neo", status="requested", requested_at=datetime(2026, 12, 24)))
+        # abonamentul utilizatorului simulat mai jos
+        db.add(User(id=1, entra_object_id="oid"))
+        db.flush()
+        db.add(Subscription(id=1, user_id=1, event_type="NEO", trigger="on_appearance", is_active=True))
         db.commit()
 
     def override_get_db():
@@ -72,11 +76,12 @@ def test_every_get_endpoint_works_without_contacting_nasa(tmp_path, monkeypatch)
         paths = get_endpoints()
         assert {"/", "/health", "/health/ready", "/api/neo", "/api/eclipses/solar", "/api/eclipses/lunar",
                 "/api/meteor-showers", "/api/solar-flares", "/api/cmes", "/api/me",
-                "/api/admin/ingestion/runs", "/api/admin/ingestion/runs/{run_id}"} <= set(paths)
+                "/api/admin/ingestion/runs", "/api/admin/ingestion/runs/{run_id}",
+                "/api/subscriptions", "/api/subscriptions/{subscription_id}", "/api/admin/subscriptions"} <= set(paths)
         for path in paths:
             # endpoint-urile pe an au parametrul year obligatoriu
             query = "?year=2024" if path.startswith(("/api/eclipses", "/api/meteor-showers")) else ""
-            response = client.get(path.replace("{run_id}", "1") + query)
+            response = client.get(path.replace("{run_id}", "1").replace("{subscription_id}", "1") + query)
             assert response.status_code == 200, path
     finally:
         app.dependency_overrides.clear()
