@@ -307,7 +307,8 @@ def test_missing_base_cannot_be_checked(repo):
 
 def test_history_without_a_merge_base_cannot_be_checked(repo, tmp_path, monkeypatch):
     repo.git("checkout", "-q", "--orphan", "other")
-    repo.commit()
+    # alt mesaj: in aceeasi secunda, un commit identic ar avea acelasi hash ca primul
+    repo.git("commit", "-q", "-m", "unrelated history")
     assert repo.check()[0] == 2
 
     repo.git("clone", "-q", "--depth", "1", repo.root.as_uri(), str(tmp_path / "shallow"))
