@@ -11,14 +11,14 @@
 
 AstroAlert este o platformă software destinată monitorizării și afișării evenimentelor astronomice, utilizând date furnizate de surse publice, în special NASA.
 
-Platforma centralizează informații despre diferite fenomene astronomice. Utilizatorii pot consulta și filtra evenimentele prin API. În etapele următoare se vor putea abona la alerte personalizate, de exemplu „anunță-mă când un asteroid potențial periculos trece la mai puțin de 1.000.000 km de Pământ”.
+Platforma centralizează informații despre diferite fenomene astronomice. Utilizatorii pot consulta și filtra evenimentele prin API. Utilizatorii autentificați își pot defini abonamente, iar în etapele următoare vor primi alerte pe baza lor, de exemplu „anunță-mă când un asteroid potențial periculos trece la mai puțin de 1.000.000 km de Pământ”.
 
 **Stadiul proiectului.** Documentul descrie atât ce funcționează acum, cât și ce urmează, cu aceste etichete:
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me` și endpoint-urile de admin pentru importuri, testele |
-| **Planificat local** | procesarea mesajelor din `outbox`, abonamentele, notificările, logurile JSON, reîncercarea automată, interfața web |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), testele |
+| **Planificat local** | procesarea mesajelor din `outbox`, potrivirea evenimentelor cu abonamentele, notificările, logurile JSON, reîncercarea automată, interfața web |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
 ## Pornire locală (Quick Start)
@@ -136,7 +136,7 @@ Documentația interactivă (Swagger) este la <http://127.0.0.1:8000/docs>, iar `
 
 Fără `start_date` și `end_date`, NEO afișează ziua curentă și următoarele 7 zile, iar exploziile solare și CME ultimele 30 de zile. Dacă importul a fost făcut cu mai multe zile în urmă, rulează din nou joburile sau trimite explicit intervalul, de exemplu `/api/cmes?start_date=2026-12-01&end_date=2026-12-20`.
 
-**Login local (opțional).** Doar `GET /api/me` și endpoint-urile de admin cer autentificare. Pentru a le încerca fără Entra, adaugă în `.env` aceste linii (sunt comentate la finalul `.env.example`) și alege o parolă:
+**Login local (opțional).** Doar `GET /api/me`, abonamentele și endpoint-urile de admin cer autentificare. Pentru a le încerca fără Entra, adaugă în `.env` aceste linii (sunt comentate la finalul `.env.example`) și alege o parolă:
 
 ```
 APP_ENV=development
@@ -158,6 +158,19 @@ Portul din adrese trebuie să fie cel pe care rulează API-ul. Dacă în termina
 
 `POST` nu execută importul, doar înregistrează cererea. Ea rămâne `requested` până când o preia worker-ul (`python -m app.worker`), care trebuie pornit separat. Un worker liber o preia în cel mult 30 de secunde; dacă rulează alt import, cererea își așteaptă rândul. API-ul nu știe dacă worker-ul este pornit.
 
+**Abonamente (orice utilizator autentificat).** Un abonament este o regulă de alertă. Deocamdată este doar salvat: potrivirea cu evenimentele și emailurile sunt planificate (#28–#31).
+
+| Endpoint | Rol |
+|---|---|
+| `POST /api/subscriptions` | creează un abonament activ; răspunde `201`, cu adresa lui în `Location` |
+| `GET /api/subscriptions` | abonamentele proprii, cele mai noi primele; filtre `event_type` și `is_active`, paginare cu `limit` (1–200, implicit 50) și `offset` |
+| `GET /api/subscriptions/{id}` | un abonament propriu |
+| `PATCH /api/subscriptions/{id}` | modifică criteriile, `remind_days_before` sau `is_active` |
+| `DELETE /api/subscriptions/{id}` | îl șterge definitiv; răspunde `204` |
+| `GET /api/admin/subscriptions` | doar `Admin`, doar citire: abonamentele tuturor, fără email; în plus, filtrul `user_id` |
+
+Exemplu de corp pentru `POST`: `{"event_type": "NEO", "hazardous_only": true, "max_distance_km": 1000000}`. Criteriile și regulile sunt în secțiunea 4.2.
+
 ### 6. Testele
 
 ```bash
@@ -169,14 +182,14 @@ Prima comandă rulează suita obișnuită, cu sursele externe simulate și pe ba
 
 ## 2. Funcționalități
 
-Platforma integrează cinci categorii de evenimente astronomice, toate implementate local, și va avea abonamente cu notificări:
+Platforma integrează cinci categorii de evenimente astronomice, toate implementate local, și abonamente, pentru care urmează notificările:
 
 - **Near-Earth Objects (NEO)** *(implementat)*: asteroizii care se apropie de Pământ, cu distanța, viteza, dimensiunea și potențialul periculos (sursa: NASA NeoWs API).
 - **Eclipse solare și lunare** *(implementat)*: evenimentele din cataloagele NASA, cu tipul eclipsei, magnitudinea, seria Saros, durata și regiunile de vizibilitate.
 - **Ploi de meteoriți** *(implementat)*: cele nouă ploi principale din calendarul IMO (International Meteor Organization), cu perioada de activitate, maximul nominal prezis și rata orară (ZHR) (sursa: set de date fix în `app/data/meteor_showers.json`).
 - **Explozii solare (solar flares)** *(implementat)*: clasa (A, B, C, M, X), începutul, maximul, sfârșitul și regiunea activă (sursa: NASA DONKI).
 - **Ejecții coronale de masă (CME)** *(implementat)*: momentul începerii, viteza, unghiul, tipul de viteză și impactul cu Pământul estimat de modelul WSA-ENLIL (sursa: NASA DONKI).
-- **Abonamente și notificări** *(planificat local)*: utilizatorul autentificat își va defini reguli de alertă. Va primi un email când apare un eveniment nou care le respectă (NEO, DONKI) sau o reamintire cu câteva zile înaintea unui eveniment previzibil (eclipse, ploi de meteoriți).
+- **Abonamente și notificări** *(abonamentele sunt implementate local, notificările sunt planificate)*: utilizatorul autentificat își definește reguli de alertă. Va primi un email când apare un eveniment nou care le respectă (NEO, DONKI) sau o reamintire cu câteva zile înaintea unui eveniment previzibil (eclipse, ploi de meteoriți).
 
 **Limitări cunoscute ale sursei NeoWs** (verificate prin comparație cu JPL Close-Approach Data, decembrie 2026):
 
@@ -296,10 +309,10 @@ flowchart LR
 | Observabilitate | **Application Insights + Log Analytics + Azure Monitor Alerts** | Loguri, trace-uri distribuite, metrici, alerte (vezi secțiunea 6). |
 | Infrastructură | **Terraform** (+ Azure CLI) | Toate resursele de mai sus sunt definite ca Infrastructure as Code. |
 
-Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor_shower_details`, `outbox` și `users`. **Planificate local:** `subscriptions` și `notifications`.
+Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor_shower_details`, `outbox`, `users` și `subscriptions`. **Planificată local:** `notifications`.
 
 - `users`: id-ul intern, plus `entra_object_id` (claim-ul `oid` din token, unic) și emailul, care este opțional și poate să nu fie unic. Rândul se creează la prima cerere autentificată. Rolurile nu se salvează: se citesc din token la fiecare cerere.
-- `subscriptions`: regulile de alertă: `user_id`, `event_type`, criterii (`hazardous_only`, `max_distance_km`, `min_diameter_km`, `eclipse_subtype`, `visibility_region` …) și `is_active`.
+- `subscriptions`: regulile de alertă: `user_id`, `event_type`, `trigger`, `remind_days_before`, `is_active` și câte o coloană pentru fiecare criteriu (secțiunea 4.2). Criteriile nesetate sau care nu țin de tipul ales sunt goale.
 - `notifications`: istoricul trimiterilor: `subscription_id`, `event_id`, `status`, `sent_at`. Are constrângerea `UNIQUE(subscription_id, event_id)`, ca să nu se trimită aceeași alertă de două ori.
 - `ingestion_runs`: o înregistrare pentru fiecare rulare a importului (vezi secțiunea 6).
 - `outbox`: mesajele pentru evenimentele noi NEO și DONKI (`event_id`, `event_type`, `created_at`, `processed_at`), scrise în aceeași tranzacție cu evenimentul. Are constrângerea `UNIQUE(event_id)`, deci un eveniment are cel mult un mesaj. `processed_at` gol înseamnă mesaj neprocesat.
@@ -307,7 +320,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
 
 ### 3.3 Decizii pentru etapa locală
 
-> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox`, validarea token-urilor JWT și furnizorul local de identitate. Procesarea mesajelor din `outbox`, notificările și interfața web sunt planificate local.
+> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox`, validarea token-urilor JWT, furnizorul local de identitate și abonamentele. Procesarea mesajelor din `outbox`, notificările și interfața web sunt planificate local.
 
 - **Fiecare serviciu Azure va sta în spatele unei interfețe mici, cu o implementare locală**, înlocuită de cea Azure în etapa finală:
 
@@ -343,7 +356,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
 
 ### 4.1 Import periodic → salvare → notificarea abonaților
 
-> **Stadiu: parțial implementat.** Local funcționează pașii 1, 2 și 4–9: worker-ul pornește jobul la ora programată, iar jobul descarcă, validează și salvează datele împreună cu mesajele din `outbox`, apoi își înregistrează rularea. Cheia NASA vine din `.env`, nu din Key Vault. Procesarea mesajelor din `outbox` și notificările sunt planificate local (#27–#31), iar Functions, Service Bus și ACS Email sunt țintă Azure.
+> **Stadiu: parțial implementat.** Local funcționează pașii 1, 2 și 4–9: worker-ul pornește jobul la ora programată, iar jobul descarcă, validează și salvează datele împreună cu mesajele din `outbox`, apoi își înregistrează rularea. Cheia NASA vine din `.env`, nu din Key Vault. Procesarea mesajelor din `outbox` și notificările sunt planificate local (#28–#31), iar Functions, Service Bus și ACS Email sunt țintă Azure.
 
 Exemplu pentru NEO, în forma finală. Funcția rulează zilnic, iar celelalte surse au propriul program: cataloagele de eclipse se reîmprospătează lunar, iar CME de câteva ori pe zi.
 
@@ -397,7 +410,7 @@ Decizii de design:
 
 ### 4.2 Crearea unui abonament (utilizator autentificat)
 
-> **Stadiu: parțial implementat.** Local există login-ul prin furnizorul de dezvoltare (pașii 1 și 2), validarea token-ului și găsirea sau crearea utilizatorului după `oid` (pașii 4 și 5). Endpoint-ul `/api/subscriptions` (#27) nu există încă. Autentificarea prin Entra External ID este țintă Azure.
+> **Stadiu: implementat local**, cu login prin furnizorul de dezvoltare. Autentificarea prin Entra External ID este țintă Azure.
 
 ```mermaid
 sequenceDiagram
@@ -413,9 +426,28 @@ sequenceDiagram
     API->>API: validează semnătura, issuer, audience, expirarea
     API->>DB: găsește sau creează users după oid
     API->>API: validează criteriile (Pydantic)
+    API->>DB: blochează rândul utilizatorului și numără abonamentele active
     API->>DB: INSERT subscriptions (user_id = utilizatorul din token)
     API-->>U: 201 Created
 ```
+
+**Tipuri și criterii.** Toate criteriile sunt opționale. Un abonament fără criterii acoperă toate evenimentele de tipul ales. Limitele sunt inclusive, ca la filtrele API-ului.
+
+| `event_type` | `trigger` | Criterii |
+|---|---|---|
+| `NEO` | `on_appearance` | `hazardous_only`, `max_distance_km` (> 0), `min_diameter_km` (> 0) |
+| `SOLAR_FLARE` | `on_appearance` | `min_flare_class`, de exemplu `M` sau `X1.5` |
+| `CME` | `on_appearance` | `min_cme_speed_km_s` (≥ 0) |
+| `ECLIPSE` | `reminder` | `eclipse_type` (`solar` sau `lunar`; gol înseamnă ambele), `eclipse_subtype`, `visibility_region` (1–100 de caractere, fără spații la capete și fără caractere de control sau invizibile), `min_magnitude` (poate fi negativă, ca la eclipsele penumbrale) |
+| `METEOR_SHOWER` | `reminder` | `min_zhr` (≥ 0) |
+
+- `trigger` rezultă din tip și poate lipsi. Dacă este trimis, trebuie să se potrivească.
+- `remind_days_before` există doar la `reminder`: între 1 și 60 de zile, implicit 7.
+- Validarea este strictă. Un câmp necunoscut, un criteriu al altui tip, un număr trimis ca text, `NaN` sau o combinație imposibilă, cum este o eclipsă de Lună inelară, primesc `422`. Un corp care nu este JSON valid primește `422` chiar și fără token, pentru că este citit înaintea autentificării; nu se salvează nimic.
+- `hazardous_only: false` înseamnă același lucru cu lipsa criteriului, ca la filtrul din `GET /api/neo`.
+- `PATCH` schimbă doar câmpurile trimise, iar `null` șterge un criteriu. Se validează rezultatul final. `event_type` și `trigger` nu se pot modifica: pentru alt tip se creează alt abonament.
+- **Cel mult 20 de abonamente active pentru un utilizator.** Crearea sau reactivarea peste limită primește `409`. Dezactivarea și ștergerea eliberează un loc. Abonamentele inactive nu sunt limitate, deci tabela poate crește prin creări și dezactivări repetate.
+- **Cereri simultane.** Fiecare scriere începe cu un `UPDATE` care nu schimbă nimic pe rândul utilizatorului. El ține blocajul până la commit, deci a doua cerere numără abonamentele abia după ce prima s-a terminat. În SQLite blocajul cuprinde toată baza: dacă nu se eliberează în 5 secunde, de exemplu în timpul unei scrieri lungi, cererea primește `500` și nu salvează nimic. Comportamentul pe SQL Server se verifică în #41.
 
 ### 4.3 Consultarea evenimentelor
 
@@ -450,7 +482,7 @@ Limitările sursei NeoWs din secțiunea 2 rămân valabile, pentru că jobul de 
 
 ## 5. Autentificare și autorizare
 
-> **Stadiu: parțial implementat.** Validarea token-urilor, tabela `users`, verificarea rolului `Admin` și furnizorul local de identitate sunt implementate local. `GET /api/me` cere autentificare, iar endpoint-urile de admin pentru importuri cer rolul `Admin`. Abonamentele sunt planificate local (#27). Entra External ID, Managed Identity și rețeaua privată sunt țintă Azure.
+> **Stadiu: parțial implementat.** Validarea token-urilor, tabela `users`, verificarea rolului `Admin` și furnizorul local de identitate sunt implementate local. `GET /api/me` și `/api/subscriptions` cer autentificare, iar endpoint-urile de admin cer rolul `Admin`. Entra External ID, Managed Identity și rețeaua privată sunt țintă Azure.
 
 ### 5.1 Autentificare
 
@@ -488,23 +520,23 @@ Rolurile vor fi definite ca *App Roles* în Entra și vor ajunge în token în c
 | `GET /`, `GET /health`, `GET /health/ready`, documentația API (`/docs`) | ✅ | ✅ | ✅ | – | implementat local |
 | Citire evenimente (`GET /api/neo`, `/api/eclipses/solar`, `/api/eclipses/lunar`, `/api/meteor-showers`, `/api/solar-flares`, `/api/cmes`) | ✅ *(rate limiting planificat, #38)* | ✅ | ✅ | – | implementat local |
 | Propriul email și propriile roluri (`GET /api/me`) | ❌ | ✅ | ✅ | – | implementat local |
-| Creare / citire / modificare / ștergere abonamente **proprii** (`/api/subscriptions`) | ❌ | ✅ | ✅ | – | planificat local (#27) |
-| Abonamentele **altor** utilizatori | ❌ | ❌ | ✅ citire | – | planificat local (#27) |
+| Creare / citire / modificare / ștergere abonamente **proprii** (`/api/subscriptions`) | ❌ | ✅ | ✅ | – | implementat local |
+| Abonamentele **altor** utilizatori (`GET /api/admin/subscriptions`) | ❌ | ❌ | ✅ citire | – | implementat local |
 | Istoricul propriilor notificări (`GET /api/me/notifications`) | ❌ | ✅ | ✅ | – | planificat local (#33) |
 | Rulări de import, declanșare manuală (`/api/admin/ingestion/...`) | ❌ | ❌ | ✅ | – | implementat local |
 | Scriere evenimente în baza de date | ❌ | ❌ | ❌ | ✅ doar Function `ingest-*` | local: doar joburile; identitățile: țintă Azure |
 | Citire abonamente + scriere notificări | ❌ | ❌ | ❌ | ✅ doar Function `notifier` | planificat local (#30); identitățile: țintă Azure |
 
-Reguli de autorizare (regula 2 este deja respectată, celelalte sunt planificate):
+Reguli de autorizare (regulile 1 și 2 și limita de abonamente din regula 4 sunt implementate local, restul sunt planificate):
 
-1. **Ownership.** Orice operație pe `/api/subscriptions/{id}` filtrează după `user_id` luat din token, niciodată din body sau din URL. Dacă abonamentul aparține altcuiva, răspunsul este `404 Not Found`, nu `403`, ca să nu se poată afla ce id-uri există.
+1. **Ownership.** Orice operație pe `/api/subscriptions/{id}` filtrează după `user_id` luat din token, niciodată din body sau din URL. Dacă abonamentul aparține altcuiva, răspunsul este `404 Not Found`, nu `403`, ca să nu se poată afla ce id-uri există. Regula este valabilă și pentru `Admin`, care vede abonamentele altora doar prin `GET /api/admin/subscriptions`.
 2. **Evenimentele sunt read-only prin API.** Niciun endpoint public nu modifică evenimentele astronomice. Ele sunt scrise doar de funcțiile de import.
 3. **Least privilege în baza de date.** Fiecare Managed Identity are un utilizator SQL propriu, cu drepturi minime:
    - API-ul: citire pe evenimente și scriere doar pe `users`, `subscriptions` și `ingestion_runs` (doar cererile de import);
    - funcțiile de import: scriere pe tabelele de evenimente, pe `outbox` și pe `ingestion_runs`;
    - notifier-ul: citire pe `subscriptions` și scriere pe `notifications`.
 4. **Limitări anti-abuz:**
-   - număr maxim de abonamente active per utilizator (de exemplu 20);
+   - cel mult 20 de abonamente active per utilizator *(implementat local)*;
    - emailurile se trimit doar la o adresă verificată; claim-ul `email` din token nu garantează acest lucru, deci metoda de verificare trebuie stabilită înainte de trimiterea emailurilor reale (#50);
    - fiecare email conține un link de dezabonare cu token semnat și cu termen de expirare, care funcționează fără login;
    - rate limiting pe endpoint-urile anonime.

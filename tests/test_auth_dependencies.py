@@ -299,4 +299,6 @@ def test_only_the_current_user_and_admin_endpoints_require_a_token():
     protected = {path for path, operations in paths.items()
                  if any("security" in operation for operation in operations.values())}
     assert protected == {"/api/me", "/api/admin/ingestion/{source}/run",
-                         "/api/admin/ingestion/runs", "/api/admin/ingestion/runs/{run_id}"}
+                         "/api/admin/ingestion/runs", "/api/admin/ingestion/runs/{run_id}",
+                         "/api/subscriptions", "/api/subscriptions/{subscription_id}",
+                         "/api/admin/subscriptions"}

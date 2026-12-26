@@ -16,6 +16,8 @@ from app.routers.solar_flares import router as solar_flares_router
 from app.routers.cmes import router as cmes_router
 from app.routers.me import router as me_router
 from app.routers.admin import router as admin_router
+from app.routers.subscriptions import router as subscriptions_router
+from app.routers.admin_subscriptions import router as admin_subscriptions_router
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +32,8 @@ app.include_router(solar_flares_router)
 app.include_router(cmes_router)
 app.include_router(me_router)
 app.include_router(admin_router)
+app.include_router(subscriptions_router)
+app.include_router(admin_subscriptions_router)
 
 # importul este in interiorul conditiei: in afara modului de dezvoltare codul care
 # emite token-uri nici nu se incarca
