@@ -16,6 +16,10 @@ venv/
 # Local signing key of the development identity provider
 .dev-identity/
 
+# Locally written emails (they contain addresses)
+.emails/
+*.eml
+
 # Local database
 *.db
 *.sqlite

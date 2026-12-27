@@ -34,6 +34,12 @@ APP_ENV = os.getenv("APP_ENV")
 DEV_IDENTITY_PASSWORD = os.getenv("DEV_IDENTITY_PASSWORD") or None
 DEV_IDENTITY_KEY_FILE = PROJECT_ROOT / ".dev-identity" / "signing-key.pem"
 
+# emailurile; valorile sunt verificate la crearea sender-ului (app/mail/sender.py), nu aici
+# "local" scrie fisiere .eml; o cale relativa se calculeaza fata de proiect
+EMAIL_SENDER = os.getenv("EMAIL_SENDER") or "local"
+EMAIL_OUTPUT_DIR = PROJECT_ROOT / (os.getenv("EMAIL_OUTPUT_DIR") or ".emails")
+EMAIL_FROM = os.getenv("EMAIL_FROM") or "alerts@astroalert.example"
+
 NASA_API_KEY = os.getenv("NASA_API_KEY")
 NASA_API_URL = "https://api.nasa.gov/neo/rest/v1/feed"
 

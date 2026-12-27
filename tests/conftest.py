@@ -16,6 +16,12 @@ for _name in ("APP_ENV", "DEV_IDENTITY_PASSWORD", "AUTH_ISSUER", "AUTH_AUDIENCE"
     os.environ[_name] = ""
 
 
+# emailurile scrise de teste nu ajung in proiect
+os.environ["EMAIL_OUTPUT_DIR"] = str(_TEST_DB_DIR / "emails")
+for _name in ("EMAIL_SENDER", "EMAIL_FROM"):
+    os.environ[_name] = ""
+
+
 def pytest_sessionfinish(session, exitstatus):
     from app.database.connection import engine
 
