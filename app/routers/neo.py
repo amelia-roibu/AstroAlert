@@ -32,10 +32,10 @@ def get_nasa_neo(start_date: date = Query(default_factory=utc_today, # se transm
             hazardous_only: bool = Query(default=False),
             max_distance_km: float | None = Query(default=None, gt=0),
             min_diameter_km: float | None = Query(default=None, gt=0,
-                                                  description="Minimum diameter in km, compared with the upper bound of NASA's size estimate (estimated_diameter_max)."),
+                                                  description="Minimum diameter in km, compared with the upper bound of the size estimate."),
             min_velocity_km_h: float | None = Query(default=None, gt=0),
             db: Session = Depends(get_db),):
-    """Close approaches of near-Earth objects stored in the database (imported separately from NASA NeoWs)."""
+    """Close approaches of near-Earth objects stored in the database (imported separately from NASA JPL)."""
     if end_date is None:
         end_date = start_date + timedelta(days=NEO_DEFAULT_WINDOW_DAYS)
 

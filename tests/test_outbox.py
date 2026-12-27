@@ -29,7 +29,7 @@ from app.services.persistence import SaveResult
 
 def neo_event(number: int) -> NeoEvent:
     return NeoEvent(id=f"1000{number}", external_id=f"1000{number}:1", name=f"Asteroid {number}",
-                    event_date=date(2026, 12, 5), source="NASA NeoWs",
+                    event_date=date(2026, 12, 5), source="NASA JPL CAD",
                     close_approach_date=date(2026, 12, 5), is_potentially_hazardous=True,
                     estimated_diameter_km=0.5, miss_distance_km=5_000_000,
                     relative_velocity_km_h=30_000, orbiting_body="Earth")
@@ -68,7 +68,7 @@ class Source:
 
 
 SOURCES = [Source("NEO", neo_event, "persist_neo_events", NeoApproach,
-                  {"miss_distance_km": 4_000_000}, neo, "fetch_neo_feed"),
+                  {"miss_distance_km": 4_000_000}, neo, "fetch_close_approaches"),
            Source("SOLAR_FLARE", flare_event, "persist_solar_flare_events", SolarFlareDetail,
                   {"end_time": datetime(2026, 12, 5, 20)}, solar_flares, "fetch_solar_flares"),
            Source("CME", cme_event, "persist_cme_events", CmeDetail,

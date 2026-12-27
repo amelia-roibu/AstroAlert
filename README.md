@@ -61,7 +61,6 @@ API-ul, joburile și Alembic citesc aceeași configurare din fișierul `.env`. V
 
 | Variabilă | Implicit | Rol |
 |---|---|---|
-| `NASA_API_KEY` | `DEMO_KEY` în `.env.example` | necesară doar pentru importul `neo`; `DEMO_KEY` are o limită mică de cereri, iar o cheie personală gratuită se obține de la [api.nasa.gov](https://api.nasa.gov) |
 | `DATABASE_URL` | `astroalert.db` în folderul proiectului | alt fișier SQLite, cu cale absolută, de exemplu `sqlite:///C:/date/astroalert.db` (Windows) sau `sqlite:////home/user/astroalert.db` (Linux/macOS) |
 | `DONKI_BASE_URL` | serverul CCMC | adresa NASA DONKI; nu cere cheie |
 | `DONKI_LOOKBACK_DAYS` | `30` | câte zile importă `solar-flares` și `cmes` (1–60) |
@@ -92,15 +91,15 @@ python -m app.jobs ingest solar-flares
 python -m app.jobs ingest cmes
 ```
 
-| Job | Ce importă | Internet | Cheie NASA |
-|---|---|:-:|:-:|
-| `neo` | ziua curentă (UTC) și următoarele 7 zile | da | da |
-| `eclipses` | toate eclipsele din 2011–2050 | da | nu |
-| `meteor-showers` | cele nouă ploi principale, 2011–2050 | nu (set de date local) | nu |
-| `solar-flares` | ultimele `DONKI_LOOKBACK_DAYS` zile | da | nu |
-| `cmes` | ultimele `DONKI_LOOKBACK_DAYS` zile | da | nu |
+| Job | Ce importă | Internet |
+|---|---|:-:|
+| `neo` | apropierile de Pământ sub 0,05 au (7,5 milioane km), din ultimele 7 zile și următoarele 60 | da |
+| `eclipses` | toate eclipsele din 2011–2050 | da |
+| `meteor-showers` | cele nouă ploi principale, 2011–2050 | nu (set de date local) |
+| `solar-flares` | ultimele `DONKI_LOOKBACK_DAYS` zile | da |
+| `cmes` | ultimele `DONKI_LOOKBACK_DAYS` zile | da |
 
-Un job se termină cu codul 0 la succes și 1 la eșec. Poate fi rulat din nou oricând: evenimentele existente sunt actualizate, nu duplicate.
+Nicio sursă nu cere o cheie API. Un job se termină cu codul 0 la succes și 1 la eșec. Poate fi rulat din nou oricând: evenimentele existente sunt actualizate, nu duplicate.
 
 **Importuri programate.** În locul comenzilor de mai sus se poate porni worker-ul local, într-un terminal separat de API:
 
@@ -110,15 +109,15 @@ python -m app.worker
 
 | Sursă | Program (UTC) |
 |---|---|
-| `neo` | zilnic, la 06:00 |
+| `neo` | la 00:00, 06:00, 12:00 și 18:00 |
 | `solar-flares` | la 00:15, 06:15, 12:15 și 18:15 |
 | `cmes` | la 00:30, 06:30, 12:30 și 18:30 |
 | `eclipses` | pe 1 ale lunii, la 05:00 |
 | `meteor-showers` | pe 1 ianuarie, la 04:00 |
 
-La pornire, worker-ul rulează o dată fiecare sursă care nu are încă un import reușit în perioada curentă (ziua, intervalul de 6 ore, luna sau anul, în UTC). Contează și importurile făcute din linia de comandă. La fiecare 30 de secunde preia și cererile cu starea `requested` din `ingestion_runs`. Importurile rulează pe rând, iar unul eșuat este înregistrat și nu oprește worker-ul. Oprirea se face cu Ctrl+C, după ce se termină importul în curs. Este suficient un singur worker: doi porniți simultan ar repeta importurile programate, fără să dubleze datele.
+La pornire, worker-ul rulează o dată fiecare sursă care nu are încă un import reușit în perioada curentă (intervalul de 6 ore, luna sau anul, în UTC). Contează și importurile făcute din linia de comandă. La fiecare 30 de secunde preia și cererile cu starea `requested` din `ingestion_runs`. Importurile rulează pe rând, iar unul eșuat este înregistrat și nu oprește worker-ul. Oprirea se face cu Ctrl+C, după ce se termină importul în curs. Este suficient un singur worker: doi porniți simultan ar repeta importurile programate. Datele nu se dublează, cu o excepție rară: dacă JPL corectează momentul unei apropieri chiar între două importuri `neo` simultane, ea poate apărea de două ori.
 
-**Demonstrație fără internet.** După ce joburile au rulat o dată, API-ul funcționează fără internet și fără cheie, din baza salvată. Pe o bază nouă, fără internet, se poate importa `meteor-showers`.
+**Demonstrație fără internet.** După ce joburile au rulat o dată, API-ul funcționează fără internet, din baza salvată. Pe o bază nouă, fără internet, se poate importa `meteor-showers`.
 
 ### 5. Pornirea API-ului
 
@@ -181,7 +180,7 @@ pytest -q -W error
 pytest -m network
 ```
 
-Prima comandă rulează suita obișnuită, cu sursele externe simulate și pe baze de date temporare, fără să atingă `astroalert.db`. A doua rulează separat testele marcate `network`, care contactează serverele NASA reale și au nevoie de internet (dar nu de cheie).
+Prima comandă rulează suita obișnuită, cu sursele externe simulate și pe baze de date temporare, fără să atingă `astroalert.db`. A doua rulează separat testele marcate `network`, care contactează serverele NASA reale și au nevoie de internet.
 
 **Integritatea testelor.** Înaintea unui PR se verifică dacă modificările slăbesc suita:
 
@@ -204,18 +203,32 @@ O încălcare intenționată se justifică în `tools/verification/integrity_exc
 
 Platforma integrează cinci categorii de evenimente astronomice, toate implementate local, și abonamente, pentru care urmează notificările:
 
-- **Near-Earth Objects (NEO)** *(implementat)*: asteroizii care se apropie de Pământ, cu distanța, viteza, dimensiunea și potențialul periculos (sursa: NASA NeoWs API).
+- **Near-Earth Objects (NEO)** *(implementat)*: asteroizii care se apropie de Pământ, cu distanța, viteza, dimensiunea și potențialul periculos (sursa: NASA JPL).
 - **Eclipse solare și lunare** *(implementat)*: evenimentele din cataloagele NASA, cu tipul eclipsei, magnitudinea, seria Saros, durata și regiunile de vizibilitate.
 - **Ploi de meteoriți** *(implementat)*: cele nouă ploi principale din calendarul IMO (International Meteor Organization), cu perioada de activitate, maximul nominal prezis și rata orară (ZHR) (sursa: set de date fix în `app/data/meteor_showers.json`).
 - **Explozii solare (solar flares)** *(implementat)*: clasa (A, B, C, M, X), începutul, maximul, sfârșitul și regiunea activă (sursa: NASA DONKI).
 - **Ejecții coronale de masă (CME)** *(implementat)*: momentul începerii, viteza, unghiul, tipul de viteză și impactul cu Pământul estimat de modelul WSA-ENLIL (sursa: NASA DONKI).
 - **Abonamente și notificări** *(abonamentele și potrivirea lor cu evenimentele sunt implementate local, notificările sunt planificate)*: utilizatorul autentificat își definește reguli de alertă. Va primi un email când apare un eveniment nou care le respectă (NEO, DONKI) sau o reamintire cu câteva zile înaintea unui eveniment previzibil (eclipse, ploi de meteoriți).
 
-**Limitări cunoscute ale sursei NeoWs** (verificate prin comparație cu JPL Close-Approach Data, decembrie 2026):
+**Sursa datelor NEO.** Apropierile vin din JPL [Close-Approach Data](https://ssd-api.jpl.nasa.gov/doc/cad.html) (CAD), iar clasificarea ca potențial periculos din [Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html) (SBDB). Inițial s-a folosit NASA NeoWs. O comparație pentru 2 noiembrie 2026 – 10 ianuarie 2027, făcută pe 28 decembrie 2026, a arătat că îi lipsesc aproape toate apropierile mici:
 
-- O cerere întoarce apropierile din `start_date` și din următoarele 7 zile, adică 8 zile în total. Datele acoperă anii 1900–2200, deci `start_date` este acceptat doar în acest interval.
-- NeoWs nu conține toate apropierile cunoscute. Pentru 1–8 decembrie 2026, JPL avea 43 de apropieri care lipseau din NeoWs, majoritatea ale unor asteroizi descoperiți recent.
-- NeoWs listează uneori același asteroid de două ori: o dată cu numărul definitiv și o dată doar cu desemnarea provizorie (de exemplu „662203 (2005 WR2)” și „(2005 WR2)”). Aplicația păstrează datele exact ca în sursă.
+| Distanța maximă | Apropieri în CAD | Găsite și în NeoWs |
+|---|---|---|
+| 1 milion km | 85 | 0 |
+| 0,05 au (7,5 milioane km) | 360 | 9 |
+| 0,5 au | 1102 | 293 |
+
+Potrivirea s-a făcut după desemnare și dată, deci câteva perechi pot lipsi din ultima coloană.
+
+**Limitări cunoscute ale datelor NEO:**
+
+- Se importă doar apropierile de Pământ sub 0,05 au. Un abonament cu `max_distance_km` mai mare primește tot numai aceste apropieri.
+- Mulți asteroizi mici sunt descoperiți târziu. Din 83 de apropieri trecute, sub 1 milion km, 38 au fost observate prima dată după trecere, deci nicio alertă nu putea ajunge la timp.
+- Diametrul este o estimare: limita superioară calculată din magnitudinea absolută H, pentru o suprafață întunecată (albedo 0,05), ca în NeoWs. Mărimea reală poate fi mult mai mică.
+- O apropiere al cărei asteroid nu are încă H sau clasificarea în SBDB este sărită, cu un avertisment în log, și reîncercată la importul următor.
+- Data apropierii este în scala de timp TDB, cu aproximativ un minut înaintea UTC.
+- Când JPL corectează momentul unei apropieri cu cel mult 10 zile, evenimentul existent este actualizat. Identificatorul folosește desemnarea provizorie, care se păstrează când asteroidul primește un număr. Dacă JPL schimbă chiar desemnarea sau mută apropierea cu mai mult de 10 zile, apare un eveniment nou.
+- O apropiere pe care JPL o retrage sau o recalculează peste 0,05 au rămâne în baza de date cu ultimele valori importate.
 
 **Limitări cunoscute ale sursei DONKI pentru explozii solare** (verificate în decembrie 2026):
 
@@ -279,7 +292,7 @@ Modelul de date are o tabelă centrală `astronomical_events`. Detaliile specifi
 ```mermaid
 flowchart LR
     user(["Utilizator<br/>(browser / client API)"])
-    nasa[("NASA APIs<br/>NeoWs · DONKI · cataloage eclipse")]
+    nasa[("NASA APIs<br/>JPL · DONKI · cataloage eclipse")]
 
     subgraph azure["Microsoft Azure"]
         entra["Microsoft Entra External ID<br/>(autentificare, emitere JWT)"]
@@ -293,7 +306,7 @@ flowchart LR
         end
 
         bus{{"Azure Service Bus<br/>topic: new-events<br/>+ dead-letter queue"}}
-        kv["Azure Key Vault<br/>(NASA API key, ACS)"]
+        kv["Azure Key Vault<br/>(ACS)"]
         acs["Azure Communication Services<br/>Email"]
         ai["Application Insights<br/>+ Log Analytics"]
     end
@@ -326,7 +339,7 @@ flowchart LR
 | Email | **Azure Communication Services – Email** | Livrarea efectivă a notificărilor. |
 | Date | **Azure SQL Database** | Evenimente, utilizatori, abonamente, istoric de notificări și de rulări ale importului. Accesibilă doar din VNet, prin Private Endpoint. |
 | Identitate | **Microsoft Entra External ID** | Conturile utilizatorilor, login și emiterea token-urilor JWT. |
-| Secrete | **Azure Key Vault** | Cheia NASA și configurația ACS. Serviciile le citesc cu Managed Identity, fără secrete în cod sau în variabile de mediu. |
+| Secrete | **Azure Key Vault** | Configurația ACS; sursele de date nu cer chei. Serviciile o citesc cu Managed Identity, fără secrete în cod sau în variabile de mediu. |
 | Observabilitate | **Application Insights + Log Analytics + Azure Monitor Alerts** | Loguri, trace-uri distribuite, metrici, alerte (vezi secțiunea 6). |
 | Infrastructură | **Terraform** (+ Azure CLI) | Toate resursele de mai sus sunt definite ca Infrastructure as Code. |
 
@@ -362,7 +375,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
 - **Doar evenimentele noi declanșează alerte** *(planificat local)*. Actualizarea unui eveniment existent nu creează un mesaj în `outbox` și nu trimite email (limitare asumată). De exemplu, un CME importat înainte de a fi modelat poate primi mai târziu o predicție de impact cu Pământul; această actualizare nu generează o nouă notificare. La crearea unui abonament, evenimentele viitoare care se potrivesc deja sunt afișate, fără email.
 - **Importuri cerute de admin** *(implementat local)*. Endpoint-ul de admin creează o cerere de rulare (`requested`, răspuns `202 Accepted`). Procesul de import o preia; API-ul nu apelează niciodată sursele externe și nici nu încarcă codul care o face. Dacă pentru aceeași sursă există deja o cerere care așteaptă, răspunsul conține id-ul ei, ca apăsările repetate să nu adune importuri identice. Verificarea și inserarea nu sunt atomice: cererile simultane pentru aceeași sursă pot crea mai multe rulări `requested`. Worker-ul le execută pe toate, pe rând, iar o cerere ulterioară o primește pe cea mai veche dintre cele care încă așteaptă. Importurile sunt idempotente, deci evenimentele nu se dublează, dar rulările în plus repetă munca și pot consuma suplimentar cota cheii NASA (la `neo`).
 - **Surse de date:**
-  - NEO: NASA NeoWs;
+  - NEO: NASA JPL (CAD și SBDB), fără cheie;
   - eclipse: toate cataloagele NASA pentru 2011–2050, reîmprospătate la fiecare rulare a jobului, programată lunar;
   - DONKI: explozii solare (FLR) și ejecții coronale (CME). Datele vin de pe serverul CCMC (`https://ccmc.gsfc.nasa.gov/DONKI-API/get`, configurabil prin `DONKI_BASE_URL`), care nu cere cheie API. Exploziile solare sunt importate de jobul `solar-flares`, iar CME de jobul `cmes`;
   - ploi de meteoriți: un set de date fix, bazat pe *IMO Meteor Shower Calendar 2026* (tabelul 5). Maximul anual este calculat din longitudinea solară publicată și este un maxim nominal prezis; ZHR este rata tipică la maxim. Ani suportați: 2011–2050, ca la eclipse.
@@ -377,17 +390,16 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
 
 ### 4.1 Import periodic → salvare → notificarea abonaților
 
-> **Stadiu: parțial implementat.** Local funcționează pașii 1, 2 și 4–9: worker-ul pornește jobul la ora programată, iar jobul descarcă, validează și salvează datele împreună cu mesajele din `outbox`, apoi își înregistrează rularea. Cheia NASA vine din `.env`, nu din Key Vault. Procesarea mesajelor din `outbox` și notificările sunt planificate local (#30, #31), iar Functions, Service Bus și ACS Email sunt țintă Azure.
+> **Stadiu: parțial implementat.** Local funcționează pașii 1, 2 și 4–9: worker-ul pornește jobul la ora programată, iar jobul descarcă, validează și salvează datele împreună cu mesajele din `outbox`, apoi își înregistrează rularea. Procesarea mesajelor din `outbox` și notificările sunt planificate local (#30, #31), iar Functions, Service Bus și ACS Email sunt țintă Azure.
 
-Exemplu pentru NEO, în forma finală. Funcția rulează zilnic, iar celelalte surse au propriul program: cataloagele de eclipse se reîmprospătează lunar, iar CME de câteva ori pe zi.
+Exemplu pentru NEO, în forma finală. Funcția rulează la 6 ore, iar celelalte surse au propriul program: cataloagele de eclipse se reîmprospătează lunar, iar CME de patru ori pe zi.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant T as Timer (zilnic, 06:00 UTC)
+    participant T as Timer (la 6 ore, UTC)
     participant F as Function: ingest-neo
-    participant KV as Key Vault
-    participant N as NASA NeoWs
+    participant N as NASA JPL
     participant DB as Azure SQL
     participant O as Procesarea outbox (M6)
     participant SB as Service Bus (new-events)
@@ -397,10 +409,9 @@ sequenceDiagram
 
     T->>F: declanșare
     F->>DB: INSERT ingestion_runs (status = running)
-    F->>KV: citește NASA_API_KEY (Managed Identity)
-    F->>N: GET /neo/rest/v1/feed?start_date&end_date
-    N-->>F: JSON cu apropierile din următoarele 7 zile
-    F->>F: normalize_neo_feed() + validare Pydantic
+    F->>N: GET /cad.api, apoi /sbdb_query.api
+    N-->>F: apropierile sub 0,05 au și clasificarea asteroizilor
+    F->>F: transformare + validare Pydantic
     F->>DB: upsert asteroids / astronomical_events / neo_approaches
     Note over F,DB: cheia de unicitate (source, external_id)<br/>face importul idempotent
     F->>DB: INSERT outbox { event_id, event_type } per eveniment NOU
@@ -487,11 +498,11 @@ sequenceDiagram
 
 | | Înainte | Acum (read-only) |
 |---|---|---|
-| Sursa datelor | apel NeoWs la fiecare cerere, apoi salvare în baza de date | doar baza de date, populată de jobul de import NEO |
+| Sursa datelor | apel NeoWs la fiecare cerere, apoi salvare în baza de date | doar baza de date, populată de jobul de import NEO (din decembrie 2026, din JPL) |
 | Parametri de perioadă | `start_date` (1900–2200); NeoWs întoarce `start_date` și următoarele 7 zile | `start_date` și `end_date`; implicit ziua curentă (UTC) și următoarele 7 zile |
 | Filtre și format | `hazardous_only`, `max_distance_km`, `min_diameter_km`, `min_velocity_km_h`; `total_events` / `matched_events` / `events` | aceleași; răspunsul are în plus `end_date` |
 
-Limitările sursei NeoWs din secțiunea 2 rămân valabile, pentru că jobul de import folosește aceeași sursă.
+Limitările datelor NEO sunt în secțiunea 2.
 
 **Contractul `GET /api/solar-flares`:**
 
@@ -603,7 +614,7 @@ Reguli de autorizare (regulile 1 și 2 și limita de abonamente din regula 4 sun
 - **Clasificarea erorilor** *(implementat local)*. Coloana `error_type` din `ingestion_runs` arată direct cauza unui eșec:
   - `nasa_unavailable`: timeout sau 5xx de la NASA;
   - `nasa_rate_limited`: 429;
-  - `configuration_error`: cheia NASA lipsește sau este respinsă (401/403);
+  - `configuration_error`: configurare invalidă sau cerere respinsă de sursă (401/403);
   - `parse_error`: formatul datelor s-a schimbat (de exemplu tabelul HTML de eclipse) sau setul de date local este invalid;
   - `db_error`;
   - `unexpected_error`: orice altă eroare.
@@ -629,7 +640,7 @@ Alertele vor trimite email administratorului printr-un *Action Group*.
 > **Stadiu: parțial implementat.** Local, după remedierea cauzei, adminul cere o nouă rulare din API (cu worker-ul pornit) sau se rulează din nou `python -m app.jobs ingest <sursă>`; rularea suplimentară este sigură, pentru că importul este idempotent. Pașii de mai jos descriu forma finală: reîncercarea automată (#40) este planificată local, cererea de la admin și `/health/ready` sunt implementate local, iar alertele și Application Insights sunt țintă Azure.
 
 1. Alerta indică sursa și `run_id`.
-2. Din `ingestion_runs` se vede tipul erorii. În Application Insights, trace-ul rulării arată apelul către NASA: URL fără cheie, cod de răspuns, durată.
+2. Din `ingestion_runs` se vede tipul erorii. În Application Insights, trace-ul rulării arată apelul către NASA: URL, cod de răspuns, durată.
 3. Exemplu de interogare KQL pentru ultimele eșecuri:
 
    ```kusto
@@ -643,7 +654,7 @@ Alertele vor trimite email administratorului printr-un *Action Group*.
    ```
 4. **Recuperare.** Erorile temporare (`nasa_unavailable`, `nasa_rate_limited`) vor fi reîncercate automat cu exponential backoff. După remedierea unei erori permanente, adminul cere o nouă rulare din `POST /api/admin/ingestion/{source}/run` (răspuns `202 Accepted`; rularea este preluată de procesul de import). Rularea suplimentară este sigură, pentru că importul este idempotent. Mesajele din dead-letter queue pot fi retrimise după remediere.
    - **Rulare rămasă `running`.** Dacă worker-ul este oprit brusc în timpul unui import, rularea rămâne `running` și nu este reluată sau închisă automat. Ea nu blochează sursa: adminul poate cere o rulare nouă.
-   - **Frecvența cererilor nu este limitată.** După ce un import a început, se poate cere imediat altul pentru aceeași sursă. La `neo`, cererile repetate pot atinge limita cheii NASA, mai ales cu `DEMO_KEY`; rularea eșuează atunci cu `nasa_rate_limited`.
+   - **Frecvența cererilor nu este limitată.** După ce un import a început, se poate cere imediat altul pentru aceeași sursă. Dacă o sursă limitează cererile, rularea eșuează cu `nasa_rate_limited`.
 5. **Health check-uri.** Ambele sunt implementate local. `/health` (liveness) verifică doar că API-ul pornește. `/health/ready` (readiness) face și o interogare simplă în baza de date: răspunde cu 200 dacă reușește și cu 503 dacă nu, iar detaliile erorii apar doar în log.
 
 ## 7. Tehnologii

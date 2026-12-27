@@ -10,9 +10,9 @@ class NeoEvent(AstronomicalEventBase):
     external_id: str
     close_approach_date: date
     is_potentially_hazardous: bool
-    # NASA da un interval estimat (min - max); pastram limita superioara, deci
+    # marimea se estimeaza din stralucire; pastram limita superioara, deci
     # filtrele pe diametru sunt conservatoare (nu ratam un asteroid posibil mare)
-    estimated_diameter_km: float = Field(description="Upper bound of NASA's estimated diameter (estimated_diameter_max), in km")
+    estimated_diameter_km: float = Field(description="Upper bound of the diameter in km, estimated from the absolute magnitude H for a dark surface (albedo 0.05)")
     miss_distance_km: float # in km
     relative_velocity_km_h: float # in km/h
     orbiting_body: str

@@ -95,3 +95,39 @@ def test_eclipse_source_rename_migration(fresh_database_url):
     command.downgrade(config, "9ddcac899927")
 
     assert set(event_sources(fresh_database_url).values()) == {"NASA"}
+
+
+def test_neows_removal_migration(fresh_database_url):
+    config = alembic_config()
+    command.upgrade(config, "adf9879f79de")
+
+    engine = create_engine(fresh_database_url)
+    tables = ("outbox", "neo_approaches", "astronomical_events", "asteroids")
+    try:
+        with engine.begin() as conn:
+            # 1 = doar din NeoWs; 2 = NeoWs, dar asteroidul are si o apropiere din alta sursa (3); 4 = CME
+            conn.execute(text("INSERT INTO asteroids (id, nasa_id, name, is_potentially_hazardous) "
+                              "VALUES (1, 'a', 'a', 0), (2, 'b', 'b', 0)"))
+            for event_id, event_type, source, asteroid in [(1, "NEO", "NASA NeoWs", 1), (2, "NEO", "NASA NeoWs", 2),
+                                                           (3, "NEO", "NASA JPL CAD", 2), (4, "CME", "NASA DONKI", None)]:
+                conn.execute(text("INSERT INTO astronomical_events (id, event_type, external_id, name, source, start_date) "
+                                  "VALUES (:id, :type, :id, 'test', :source, '2026-12-27')"),
+                             {"id": event_id, "type": event_type, "source": source})
+                conn.execute(text("INSERT INTO outbox (event_id, event_type) VALUES (:id, :type)"),
+                             {"id": event_id, "type": event_type})
+                if asteroid:
+                    conn.execute(text("INSERT INTO neo_approaches (event_id, asteroid_id, miss_distance_km, "
+                                      "relative_velocity_km_h, orbiting_body) VALUES (:id, :asteroid, 1, 1, 'Earth')"),
+                                 {"id": event_id, "asteroid": asteroid})
+
+        command.upgrade(config, "b7c41d2e9a60")
+
+        with engine.connect() as conn:
+            columns = {"outbox": "event_id", "neo_approaches": "event_id"}
+            left = {table: conn.scalars(text(f"SELECT {columns.get(table, 'id')} FROM {table} ORDER BY 1")).all()
+                    for table in tables}
+            assert conn.execute(text("PRAGMA foreign_key_check")).all() == []
+    finally:
+        engine.dispose()
+
+    assert left == {"outbox": [3, 4], "neo_approaches": [3], "astronomical_events": [3, 4], "asteroids": [2]}

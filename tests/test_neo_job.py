@@ -1,4 +1,4 @@
-# jobul NEO pe o baza temporara; NASA e simulat prin monkeypatch pe fetch_neo_feed
+# jobul NEO pe o baza temporara; NASA e simulat prin monkeypatch pe fetch_close_approaches
 
 from datetime import date
 
@@ -19,7 +19,7 @@ from app.services.persistence import persist_neo_events as real_persist
 
 def make_event(epoch: int) -> NeoEvent:
     return NeoEvent(id="12345", external_id=f"12345:{epoch}", name="Asteroid Alpha",
-                    event_date=date(2026, 12, 5), source="NASA NeoWs",
+                    event_date=date(2026, 12, 5), source="NASA JPL CAD",
                     close_approach_date=date(2026, 12, 5), is_potentially_hazardous=True,
                     estimated_diameter_km=0.5, miss_distance_km=5_000_000,
                     relative_velocity_km_h=30_000, orbiting_body="Earth")
@@ -37,11 +37,11 @@ def session_factory(tmp_path):
 def nasa_events(monkeypatch):
     calls = []
 
-    def fake_fetch(start_date, api_key):
-        calls.append((start_date, api_key))
+    def fake_fetch(start, end):
+        calls.append((start, end))
         return [make_event(1), make_event(2)]
 
-    monkeypatch.setattr(neo_job, "fetch_neo_feed", fake_fetch)
+    monkeypatch.setattr(neo_job, "fetch_close_approaches", fake_fetch)
     return calls
 
 
@@ -57,29 +57,29 @@ def runs(session_factory):
 
 
 def test_successful_run_records_counts(session_factory, nasa_events):
-    run_id = neo_job.run(session_factory, start_date=date(2026, 12, 5), api_key="key")
+    run_id = neo_job.run(session_factory)
 
     (run,) = runs(session_factory)
     assert run.id == run_id
     assert (run.source, run.status) == ("neo", "succeeded")
     assert (run.records_fetched, run.records_inserted, run.records_updated) == (2, 2, 0)
     assert counts(session_factory) == (1, 2, 2)
-    assert nasa_events == [(date(2026, 12, 5), "key")]
+    assert len(nasa_events) == 1
 
 
-def test_default_start_date_is_today_utc(session_factory, nasa_events, monkeypatch):
+def test_import_covers_the_last_week_and_the_next_60_days(session_factory, nasa_events, monkeypatch):
     monkeypatch.setattr(neo_job, "utc_today", lambda: date(2026, 1, 2))
 
-    neo_job.run(session_factory, api_key="key")
+    neo_job.run(session_factory)
 
-    assert nasa_events[0][0] == date(2026, 1, 2)
+    assert nasa_events == [(date(2025, 12, 26), date(2026, 3, 3))]
 
 
 def test_second_run_changes_nothing(session_factory, nasa_events):
-    neo_job.run(session_factory, api_key="key")
+    neo_job.run(session_factory)
     before = counts(session_factory)
 
-    neo_job.run(session_factory, api_key="key")
+    neo_job.run(session_factory)
 
     first, second = runs(session_factory)
     assert (second.status, second.records_fetched) == ("succeeded", 2)
@@ -88,13 +88,13 @@ def test_second_run_changes_nothing(session_factory, nasa_events):
 
 
 def test_nasa_error_fails_the_run_and_is_reraised(session_factory, monkeypatch):
-    def unreachable(start_date, api_key):
+    def unreachable(start, end):
         raise NasaUnavailableError("NASA is unreachable")
 
-    monkeypatch.setattr(neo_job, "fetch_neo_feed", unreachable)
+    monkeypatch.setattr(neo_job, "fetch_close_approaches", unreachable)
 
     with pytest.raises(NasaUnavailableError):
-        neo_job.run(session_factory, api_key="key")
+        neo_job.run(session_factory)
 
     (run,) = runs(session_factory)
     assert (run.status, run.error_type) == ("failed", "nasa_unavailable")
@@ -112,7 +112,7 @@ def test_database_error_fails_the_run_without_partial_events(session_factory, na
     monkeypatch.setattr(neo_job, "persist_neo_events", persist_with_failing_commit)
 
     with pytest.raises(OperationalError):
-        neo_job.run(session_factory, api_key="key")
+        neo_job.run(session_factory)
 
     (run,) = runs(session_factory)
     assert (run.status, run.error_type) == ("failed", "db_error")

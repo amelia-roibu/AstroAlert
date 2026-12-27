@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 NEO_FIRST_DATE = date(1900, 1, 1)
 NEO_LAST_DATE = date(2200, 12, 31)
 
-# fereastra implicita: start_date + 7 zile, inclusiv (8 zile, ca importul)
+# fereastra implicita: start_date + 7 zile, inclusiv (8 zile)
 NEO_DEFAULT_WINDOW_DAYS = 7
 
 

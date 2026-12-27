@@ -11,7 +11,7 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
 import app.services.ingestion_runs as ingestion_runs
-import app.services.nasa as nasa
+import app.services.nasa_jpl as nasa_jpl
 import app.services.nasa_donki as nasa_donki
 import app.services.nasa_eclipses as nasa_eclipses
 import app.worker as worker_module
@@ -90,7 +90,7 @@ def test_every_job_has_a_schedule():
 
 
 @pytest.mark.parametrize("source, expected", [
-    ("neo", ["2026-12-23 06:00", "2026-12-24 06:00"]),
+    ("neo", ["2026-12-22 18:00", "2026-12-23 00:00", "2026-12-23 06:00", "2026-12-23 12:00"]),
     ("solar-flares", ["2026-12-22 18:15", "2026-12-23 00:15", "2026-12-23 06:15", "2026-12-23 12:15"]),
     ("cmes", ["2026-12-22 18:30", "2026-12-23 00:30", "2026-12-23 06:30", "2026-12-23 12:30"]),
     ("eclipses", ["2027-01-01 05:00", "2027-02-01 05:00"]),
@@ -109,7 +109,7 @@ def test_scheduled_times_are_in_utc(source, expected):
 
 # --- recuperarea la pornire
 
-PERIOD_STARTS = {"neo": datetime(2026, 12, 22),
+PERIOD_STARTS = {"neo": datetime(2026, 12, 22, 12),
                  "solar-flares": datetime(2026, 12, 22, 12),
                  "cmes": datetime(2026, 12, 22, 12),
                  "eclipses": datetime(2026, 12, 1),
@@ -261,7 +261,7 @@ def test_real_jobs_continue_the_claimed_run(source, session_factory, monkeypatch
     def no_network(*args, **kwargs):
         raise httpx.ConnectError("no network")
 
-    for module in (nasa, nasa_donki, nasa_eclipses):
+    for module in (nasa_jpl, nasa_donki, nasa_eclipses):
         monkeypatch.setattr(module.httpx, "Client", no_network)
     run_id = add_run(session_factory, source)
 

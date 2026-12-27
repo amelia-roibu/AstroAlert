@@ -23,7 +23,7 @@ You receive this email because it matches one of your AstroAlert subscriptions.
 Unsubscribe: {URL}
 """
 
-NEO = NeoEvent(id="1", external_id="1:1", name="(2026 XC1)", event_date=date(2026, 12, 5), source="NASA NeoWs",
+NEO = NeoEvent(id="1", external_id="1:1", name="(2026 XC1)", event_date=date(2026, 12, 5), source="NASA JPL CAD",
                close_approach_date=date(2026, 12, 5), is_potentially_hazardous=True, estimated_diameter_km=0.02345,
                miss_distance_km=1_234_567.8, relative_velocity_km_h=45_678.9, orbiting_body="Earth")
 FLARE = SolarFlareEvent(id="f", name="X8.7 solar flare (AR 13664)", event_date=date(2024, 5, 14), source="NASA DONKI",
@@ -65,7 +65,7 @@ Miss distance: 1,234,568 km
 Relative velocity: 45,679 km/h
 Estimated diameter, upper limit: 0.0234 km
 Potentially hazardous: Yes
-Source: NASA NeoWs
+Source: NASA JPL CAD
 
 The diameter is the upper limit of NASA's estimated range, not a measured size.
 "Potentially hazardous" is a NASA classification, not a prediction of an impact.

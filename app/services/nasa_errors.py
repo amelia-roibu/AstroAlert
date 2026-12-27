@@ -1,7 +1,7 @@
 # erorile care pot aparea la comunicarea cu sursele NASA
 # nu depind de FastAPI, ca serviciile sa poata fi refolosite si de functiile
 # de import din Azure; categoriile corespund celor din README (Observabilitate)
-# mesajele sunt sigure pentru a fi afisate clientilor (nu contin cheia API)
+# mesajele sunt sigure pentru a fi afisate clientilor (nu contin URL-uri sau raspunsuri)
 
 
 class NasaError(Exception):
@@ -9,7 +9,7 @@ class NasaError(Exception):
 
 
 class NasaConfigurationError(NasaError):
-    """Lipseste o configurare necesara, de exemplu cheia API."""
+    """O configurare lipseste sau nu este valida."""
 
 
 class NasaUnavailableError(NasaError):

@@ -14,7 +14,7 @@ DAY = date(2026, 12, 5)
 
 def neo(number: int = 1, **values) -> NeoEvent:
     return NeoEvent(**{"id": f"100{number}", "external_id": f"100{number}:1", "name": f"Asteroid {number}",
-                       "event_date": DAY, "source": "NASA NeoWs", "close_approach_date": DAY,
+                       "event_date": DAY, "source": "NASA JPL CAD", "close_approach_date": DAY,
                        "is_potentially_hazardous": False, "estimated_diameter_km": 0.5,
                        "miss_distance_km": 1_000_000.0, "relative_velocity_km_h": 30_000.0,
                        "orbiting_body": "Earth", **values})

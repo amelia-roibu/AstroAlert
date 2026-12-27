@@ -40,9 +40,6 @@ EMAIL_SENDER = os.getenv("EMAIL_SENDER") or "local"
 EMAIL_OUTPUT_DIR = PROJECT_ROOT / (os.getenv("EMAIL_OUTPUT_DIR") or ".emails")
 EMAIL_FROM = os.getenv("EMAIL_FROM") or "alerts@astroalert.example"
 
-NASA_API_KEY = os.getenv("NASA_API_KEY")
-NASA_API_URL = "https://api.nasa.gov/neo/rest/v1/feed"
-
 # DONKI (NASA CCMC) nu cere cheie API
 DONKI_BASE_URL = os.getenv("DONKI_BASE_URL", "https://ccmc.gsfc.nasa.gov/DONKI-API/get")
 

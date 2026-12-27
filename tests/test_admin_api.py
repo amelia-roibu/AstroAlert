@@ -468,8 +468,8 @@ runs = client.get("/api/admin/ingestion/runs").json()["runs"]
 details = client.get(created.headers["Location"]).json()
 print(created.status_code, len(runs), details["status"])
 print([name for name in sys.modules if name.startswith(
-    ("app.jobs", "app.worker", "app.services.nasa.", "app.services.nasa_donki", "app.services.nasa_eclipses"))
-    or name == "app.services.nasa"])
+    ("app.jobs", "app.worker", "app.services.nasa_"))
+    and name != "app.services.nasa_errors"])
 """
 
 

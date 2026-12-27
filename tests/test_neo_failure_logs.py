@@ -1,5 +1,5 @@
-# cheia NASA este in URL-ul cererii NeoWs, deci nu are voie sa ajunga in loguri,
-# in mesajele afisate sau in ingestion_runs cand importul esueaza
+# un import NEO esuat, din linia de comanda si din worker: motivul este usor de gasit,
+# iar httpx nu umple logurile cu fiecare cerere
 
 import logging
 from functools import partial
@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
-import app.services.nasa as nasa
+import app.services.nasa_jpl as nasa_jpl
 import app.worker as worker_module
 from app.database.connection import Base
 from app.jobs import __main__ as cli
@@ -18,7 +18,6 @@ from app.jobs.registry import JOBS
 from app.models import IngestionRun
 from app.worker import SCHEDULES, Worker
 
-API_KEY = "secret-test-key"
 REAL_CLIENT = httpx.Client
 
 
@@ -27,7 +26,7 @@ def session_factory(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'runs.db'}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(bind=engine)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-    monkeypatch.setitem(JOBS, "neo", partial(neo_job.run, session_factory=factory, api_key=API_KEY))
+    monkeypatch.setitem(JOBS, "neo", partial(neo_job.run, session_factory=factory))
     yield factory
     engine.dispose()
 
@@ -70,17 +69,17 @@ def refuse_connection(request):
     (respond_with(403), "HTTP status 403"),
     (respond_with(429), "HTTP status 429"),
     (respond_with(503), "HTTP status 503"),
-    (refuse_connection, "connection refused"),
+    (refuse_connection, "could not be reached"),
 ])
-def test_failed_neo_import_does_not_reveal_the_api_key(run_import, handler, expected, session_factory,
-                                                       monkeypatch, caplog, capsys):
+def test_failed_neo_import_is_easy_to_diagnose(run_import, handler, expected, session_factory,
+                                                       monkeypatch, caplog):
     requests = []
 
     def record_request(request):
         requests.append(str(request.url))
         return handler(request)
 
-    monkeypatch.setattr(nasa.httpx, "Client",
+    monkeypatch.setattr(nasa_jpl.httpx, "Client",
                         lambda **kwargs: REAL_CLIENT(transport=httpx.MockTransport(record_request), **kwargs))
     caplog.set_level(logging.INFO)
     # nivelul implicit al httpx, ca testul sa verifice si setarea facuta de comanda
@@ -88,11 +87,9 @@ def test_failed_neo_import_does_not_reveal_the_api_key(run_import, handler, expe
 
     run_import(session_factory, monkeypatch)
 
-    # cheia chiar a fost trimisa, dar nu apare nicaieri
-    assert API_KEY in requests[0]
-    output = capsys.readouterr()
-    for text in (caplog.text, output.out, output.err, last_run(session_factory).error_message):
-        assert API_KEY not in text
-    # esecul ramane usor de diagnosticat: traceback si motivul lui
+    assert len(requests) == 1
+    # un singur motiv, in log si in evidenta rularilor
     assert "Traceback" in caplog.text
     assert expected in caplog.text
+    assert expected in last_run(session_factory).error_message
+    assert "HTTP Request:" not in caplog.text

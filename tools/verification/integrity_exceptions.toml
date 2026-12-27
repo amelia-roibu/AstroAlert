@@ -16,3 +16,68 @@
 # test = "test_old_behaviour"
 # reason = "The endpoint was removed in this PR, so there is nothing left to test."
 # approved_by = "reviewer name"   # optional
+
+[[exception]]
+file = "tests/test_api_read_only.py"
+rule = "removed-test"
+test = "test_routers_do_not_import_nasa_services_or_the_api_key"
+reason = "Renamed to test_routers_do_not_import_nasa_services: NASA_API_KEY no longer exists."
+
+[[exception]]
+file = "tests/test_nasa.py"
+rule = "deleted-test-file"
+reason = "The NeoWs client was replaced by the JPL client (issue #52); its parser is covered in test_nasa_jpl.py."
+
+[[exception]]
+file = "tests/test_nasa_services.py"
+rule = "removed-test"
+test = "test_fetch_neo_feed_returns_events"
+reason = "The NeoWs client was replaced by the JPL client (issue #52); test_requests_ask_only_for_close_earth_approaches and test_real_rows_become_events replace it."
+
+[[exception]]
+file = "tests/test_nasa_services.py"
+rule = "removed-test"
+test = "test_fetch_neo_feed_without_api_key"
+reason = "The NeoWs client was replaced by the JPL client (issue #52); JPL does not use an API key."
+
+[[exception]]
+file = "tests/test_nasa_services.py"
+rule = "removed-test"
+test = "test_fetch_neo_feed_when_nasa_is_unreachable"
+reason = "The NeoWs client was replaced by the JPL client (issue #52); test_transport_and_json_errors replaces it."
+
+[[exception]]
+file = "tests/test_nasa_services.py"
+rule = "removed-test"
+test = "test_fetch_neo_feed_when_nasa_times_out"
+reason = "The NeoWs client was replaced by the JPL client (issue #52); test_transport_and_json_errors replaces it."
+
+[[exception]]
+file = "tests/test_nasa_services.py"
+rule = "removed-test"
+test = "test_fetch_neo_feed_waits_a_reasonable_time"
+reason = "The NeoWs client was replaced by the JPL client (issue #52); test_requests_ask_only_for_close_earth_approaches checks the timeouts."
+
+[[exception]]
+file = "tests/test_nasa_services.py"
+rule = "removed-test"
+test = "test_fetch_neo_feed_keeps_the_nasa_status_code"
+reason = "The NeoWs client was replaced by the JPL client (issue #52); test_status_code_is_kept replaces it."
+
+[[exception]]
+file = "tests/test_nasa_services.py"
+rule = "removed-test"
+test = "test_fetch_neo_feed_with_invalid_data"
+reason = "The NeoWs client was replaced by the JPL client (issue #52); test_invalid_value_fails_the_whole_import and test_unexpected_format_is_a_data_error replace it."
+
+[[exception]]
+file = "tests/test_api_key_not_logged.py"
+rule = "removed-test"
+test = "test_failed_neo_import_does_not_reveal_the_api_key"
+reason = "No source uses an API key any more; the same failures are checked in test_neo_failure_logs.py."
+
+[[exception]]
+file = "tests/test_neo_job.py"
+rule = "removed-test"
+test = "test_default_start_date_is_today_utc"
+reason = "Replaced by test_import_covers_the_last_week_and_the_next_60_days, which checks the new window."
