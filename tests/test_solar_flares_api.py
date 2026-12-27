@@ -379,7 +379,7 @@ def test_only_flares_are_returned(isolated_db):
     seed(isolated_db, flare("flare", begin=datetime(2026, 12, 10, 12, 0)))
     with isolated_db() as db:
         persist_neo_events(db, [NeoEvent(id="neo:1", name="Rock", event_date=date(2026, 12, 10),
-                                         source="NASA NeoWs", external_id="1:2026-12-10",
+                                         source="NASA JPL CAD", external_id="1:2026-12-10",
                                          close_approach_date=date(2026, 12, 10),
                                          is_potentially_hazardous=False, estimated_diameter_km=1.0,
                                          miss_distance_km=1000.0, relative_velocity_km_h=1000.0,

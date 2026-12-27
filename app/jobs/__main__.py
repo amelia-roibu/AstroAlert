@@ -15,7 +15,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO)
-    # httpx scrie la INFO url-ul complet, inclusiv cheia API
+    # httpx scrie la INFO fiecare cerere, cu url-ul complet
     logging.getLogger("httpx").setLevel(logging.WARNING)
     try:
         run_id = JOBS[args.source]()

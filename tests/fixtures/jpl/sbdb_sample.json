@@ -1,0 +1,29 @@
+{
+ "signature": {
+  "source": "NASA/JPL SBDB (Small-Body DataBase) Query API",
+  "version": "1.0"
+ },
+ "fields": [
+  "spkid",
+  "pdes",
+  "pha"
+ ],
+ "data": [
+  [
+   54691096,
+   "2026 YP",
+   "N"
+  ],
+  [
+   20524522,
+   "524522",
+   "Y"
+  ],
+  [
+   50076837,
+   "2001 KF54",
+   "Y"
+  ]
+ ],
+ "count": 3
+}

@@ -1,40 +1,15 @@
 # testeaza serviciile NASA direct, fara FastAPI: asa le vor folosi
 # si functiile de import din Azure
 
-from datetime import date, time
+from datetime import time
 
 import httpx
 import pytest
 
-import app.services.nasa as nasa_service
 import app.services.nasa_eclipses as nasa_eclipses
-from app.services.nasa_errors import (NasaConfigurationError, NasaDataError,
-                                      NasaResponseError, NasaUnavailableError)
+from app.services.nasa_errors import NasaDataError, NasaResponseError, NasaUnavailableError
 
 REAL_CLIENT = httpx.Client
-API_KEY = "secret-test-key"
-
-NEO_FEED = {
-    "near_earth_objects": {
-        "2026-11-10": [
-            {
-                "id": "12345",
-                "name": "Asteroid Alpha",
-                "is_potentially_hazardous_asteroid": True,
-                "estimated_diameter": {"kilometers": {"estimated_diameter_max": 0.7}},
-                "close_approach_data": [
-                    {
-                        "epoch_date_close_approach": 1794564000000,
-                        "close_approach_date": "2026-11-10",
-                        "miss_distance": {"kilometers": "5000000"},
-                        "relative_velocity": {"kilometers_per_hour": "30000"},
-                        "orbiting_body": "Earth",
-                    }
-                ],
-            }
-        ]
-    }
-}
 
 ECLIPSE_HTML = """
 <table>
@@ -63,86 +38,6 @@ def respond_with(response_kwargs):
 
 def refuse_connection(request):
     raise httpx.ConnectError("connection refused", request=request)
-
-
-# ---------- NeoWs ----------
-
-def test_fetch_neo_feed_returns_events(monkeypatch):
-    requests = []
-
-    def handler(request):
-        requests.append(request)
-        return httpx.Response(200, json=NEO_FEED)
-
-    use_nasa_handler(monkeypatch, nasa_service, handler)
-
-    events = nasa_service.fetch_neo_feed(date(2026, 11, 10), API_KEY)
-
-    assert [event.name for event in events] == ["Asteroid Alpha"]
-    assert requests[0].url.params["start_date"] == "2026-11-10"
-    assert requests[0].url.params["api_key"] == API_KEY
-
-
-def test_fetch_neo_feed_without_api_key():
-    with pytest.raises(NasaConfigurationError):
-        nasa_service.fetch_neo_feed(date(2026, 11, 10), None)
-
-
-def test_fetch_neo_feed_when_nasa_is_unreachable(monkeypatch):
-    use_nasa_handler(monkeypatch, nasa_service, refuse_connection)
-
-    with pytest.raises(NasaUnavailableError):
-        nasa_service.fetch_neo_feed(date(2026, 11, 10), API_KEY)
-
-
-@pytest.mark.parametrize("timeout_error", [httpx.ReadTimeout, httpx.ConnectTimeout])
-def test_fetch_neo_feed_when_nasa_times_out(monkeypatch, timeout_error):
-    def handler(request):
-        raise timeout_error("timed out", request=request)
-
-    use_nasa_handler(monkeypatch, nasa_service, handler)
-
-    with pytest.raises(NasaUnavailableError) as error_info:
-        nasa_service.fetch_neo_feed(date(2026, 11, 10), API_KEY)
-
-    assert API_KEY not in str(error_info.value)
-
-
-def test_fetch_neo_feed_waits_a_reasonable_time(monkeypatch):
-    # MockTransport nu aplica timeout-ul, deci se verifica valorile trimise cu cererea
-    timeouts = []
-
-    def handler(request):
-        timeouts.append(request.extensions["timeout"])
-        return httpx.Response(200, json=NEO_FEED)
-
-    use_nasa_handler(monkeypatch, nasa_service, handler)
-    nasa_service.fetch_neo_feed(date(2026, 11, 10), API_KEY)
-
-    assert set(timeouts[0]) == {"connect", "read", "write", "pool"}
-    assert all(seconds is not None and 5 <= seconds <= 60 for seconds in timeouts[0].values())
-
-
-def test_fetch_neo_feed_keeps_the_nasa_status_code(monkeypatch):
-    use_nasa_handler(monkeypatch, nasa_service, respond_with({"status_code": 429}))
-
-    with pytest.raises(NasaResponseError) as error_info:
-        nasa_service.fetch_neo_feed(date(2026, 11, 10), API_KEY)
-
-    assert error_info.value.status_code == 429
-    # mesajul ajunge la client: nu are voie sa contina cheia API
-    assert API_KEY not in str(error_info.value)
-
-
-@pytest.mark.parametrize("response_kwargs", [
-    {"status_code": 200, "content": b"not json"},
-    {"status_code": 200, "json": {"near_earth_objects": {"2026-11-10": [{"id": "1"}]}}},
-])
-def test_fetch_neo_feed_with_invalid_data(monkeypatch, response_kwargs):
-    use_nasa_handler(monkeypatch, nasa_service, respond_with(response_kwargs))
-
-    with pytest.raises(NasaDataError):
-        nasa_service.fetch_neo_feed(date(2026, 11, 10), API_KEY)
 
 
 # ---------- cataloage de eclipse ----------

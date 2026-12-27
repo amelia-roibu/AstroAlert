@@ -50,7 +50,7 @@ class Schedule:
 
 # fiecare sursa din registry are un program; toate orele sunt UTC
 SCHEDULES: dict[str, Schedule] = {
-    "neo": Schedule(CronTrigger(hour=6, minute=0, timezone=UTC), start_of_day),
+    "neo": Schedule(CronTrigger(hour="0,6,12,18", minute=0, timezone=UTC), start_of_six_hours),
     "solar-flares": Schedule(CronTrigger(hour="0,6,12,18", minute=15, timezone=UTC), start_of_six_hours),
     "cmes": Schedule(CronTrigger(hour="0,6,12,18", minute=30, timezone=UTC), start_of_six_hours),
     "eclipses": Schedule(CronTrigger(day=1, hour=5, minute=0, timezone=UTC), start_of_month),
@@ -127,7 +127,7 @@ class Worker:
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
-    # httpx scrie la INFO url-ul complet, inclusiv cheia API
+    # httpx scrie la INFO fiecare cerere, cu url-ul complet
     logging.getLogger("httpx").setLevel(logging.WARNING)
     # APScheduler scrie la INFO fiecare verificare de la 30 de secunde
     logging.getLogger("apscheduler").setLevel(logging.WARNING)

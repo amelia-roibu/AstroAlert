@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-import app.services.nasa as nasa
+import app.services.nasa_jpl as nasa_jpl
 import app.services.nasa_donki as nasa_donki
 import app.services.nasa_eclipses as nasa_eclipses
 from app.auth.dependencies import CurrentUser, get_current_user
@@ -31,11 +31,10 @@ def imported_modules(path: Path) -> set[str]:
     return modules
 
 
-def test_routers_do_not_import_nasa_services_or_the_api_key():
+def test_routers_do_not_import_nasa_services():
     for path in ROUTERS_DIR.glob("*.py"):
         for module in imported_modules(path):
             assert not module.startswith("app.services.nasa"), f"{path.name} imports {module}"
-            assert module != "app.core.config.NASA_API_KEY", f"{path.name} imports the API key"
 
 
 def get_endpoints() -> list[str]:
@@ -47,7 +46,7 @@ def test_every_get_endpoint_works_without_contacting_nasa(tmp_path, monkeypatch)
     def forbidden(*args, **kwargs):
         raise AssertionError("the API must not contact NASA")
 
-    monkeypatch.setattr(nasa.httpx, "Client", forbidden)
+    monkeypatch.setattr(nasa_jpl.httpx, "Client", forbidden)
     monkeypatch.setattr(nasa_eclipses.httpx, "Client", forbidden)
     monkeypatch.setattr(nasa_donki.httpx, "Client", forbidden)
 

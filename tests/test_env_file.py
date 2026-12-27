@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-CONFIG_VARIABLES = ("DATABASE_URL", "NASA_API_KEY", "DONKI_BASE_URL", "DONKI_LOOKBACK_DAYS",
+CONFIG_VARIABLES = ("DATABASE_URL", "DONKI_BASE_URL", "DONKI_LOOKBACK_DAYS",
                     "AUTH_ISSUER", "AUTH_AUDIENCE", "AUTH_JWKS_URL",
                     "APP_ENV", "DEV_IDENTITY_PASSWORD")
 

@@ -56,6 +56,26 @@ def _add_to_outbox(db: Session, event: AstronomicalEvent) -> None:
     db.add(OutboxMessage(event_id=event.id, event_type=event.event_type))
 
 
+# o apropiere recalculata isi poate schimba data; peste atatea zile este alta apropiere
+SAME_APPROACH_DAYS = 10
+
+
+def _find_recalculated_approach(db: Session, neo_event: NeoEvent, excluded: set[str]) -> AstronomicalEvent | None:
+    # external_id = "desemnare:momentul la prima aparitie"; daca NASA corecteaza momentul,
+    # evenimentul existent este actualizat, ca sa nu primeasca un al doilea mesaj in outbox
+    designation = neo_event.external_id.partition(":")[0]
+    date_time = datetime.combine(neo_event.event_date, time.min)
+    margin = timedelta(days=SAME_APPROACH_DAYS)
+    candidates = (db.query(AstronomicalEvent)
+                  .filter(AstronomicalEvent.source == neo_event.source,
+                          AstronomicalEvent.external_id.startswith(f"{designation}:", autoescape=True),
+                          AstronomicalEvent.start_date.between(date_time - margin, date_time + margin))
+                  .order_by(AstronomicalEvent.id)
+                  .all())
+    return min((event for event in candidates if event.external_id not in excluded),
+               key=lambda event: abs(event.start_date - date_time), default=None)
+
+
 def persist_neo_events(db: Session, events: list[NeoEvent]) -> SaveResult:
     return retry_on_conflict(db, lambda: _persist_neo_events_once(db, events))
 
@@ -71,6 +91,8 @@ def _persist_neo_events_once(db: Session, events: list[NeoEvent]) -> SaveResult:
         # asteroizii modificati in aceasta salvare: schimbarea lor conteaza
         # pentru toate evenimentele existente ale asteroidului
         changed_asteroids: set[int] = set()
+        # apropierile din acest import, ca doua dintre ele sa nu ajunga pe acelasi eveniment
+        matched_ids = {neo_event.external_id for neo_event in events}
 
         for neo_event in events:
             asteroid = (db.query(Asteroid)
@@ -96,6 +118,10 @@ def _persist_neo_events_once(db: Session, events: list[NeoEvent]) -> SaveResult:
                                   .filter_by(source=neo_event.source,
                                              external_id=neo_event.external_id)
                                   .first())
+            if astronomical_event is None:
+                astronomical_event = _find_recalculated_approach(db, neo_event, matched_ids)
+                if astronomical_event is not None:
+                    matched_ids.add(astronomical_event.external_id)
             is_new = astronomical_event is None
             changed = False
 
@@ -423,7 +449,7 @@ def get_meteor_shower_events_from_db(db: Session, year: int) -> list[MeteorShowe
 
 
 def _neo_event(event: AstronomicalEvent, approach: NeoApproach, asteroid: Asteroid) -> NeoEvent:
-    # aceleasi campuri ca in normalize_neo_feed (data apropierii = data evenimentului)
+    # aceleasi campuri ca in clientul JPL (data apropierii = data evenimentului)
     return NeoEvent(id=asteroid.nasa_id,
                     external_id=event.external_id,
                     name=event.name,
