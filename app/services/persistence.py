@@ -391,6 +391,24 @@ def _persist_solar_flare_events_once(db: Session, events: list[SolarFlareEvent])
         raise
 
 
+def _meteor_shower_event(event: AstronomicalEvent, detail: MeteorShowerDetail) -> MeteorShowerEvent:
+    return MeteorShowerEvent(id=event.external_id,
+                             name=event.name,
+                             event_date=event.start_date.date(),
+                             source=event.source,
+                             shower_code=detail.shower_code,
+                             iau_number=detail.iau_number,
+                             peak_at=detail.peak_at,
+                             peak_solar_longitude_deg=detail.peak_solar_longitude_deg,
+                             activity_start=detail.activity_start,
+                             activity_end=detail.activity_end,
+                             zhr=detail.zhr,
+                             radiant_ra_deg=detail.radiant_ra_deg,
+                             radiant_dec_deg=detail.radiant_dec_deg,
+                             velocity_km_s=detail.velocity_km_s,
+                             dataset_edition=detail.dataset_edition)
+
+
 def get_meteor_shower_events_from_db(db: Session, year: int) -> list[MeteorShowerEvent]:
     results = (db.query(AstronomicalEvent, MeteorShowerDetail)
                 .join(MeteorShowerDetail,
@@ -401,22 +419,22 @@ def get_meteor_shower_events_from_db(db: Session, year: int) -> list[MeteorShowe
                 .order_by(MeteorShowerDetail.peak_at)
                 .all())
 
-    return [MeteorShowerEvent(id=event.external_id,
-                              name=event.name,
-                              event_date=event.start_date.date(),
-                              source=event.source,
-                              shower_code=detail.shower_code,
-                              iau_number=detail.iau_number,
-                              peak_at=detail.peak_at,
-                              peak_solar_longitude_deg=detail.peak_solar_longitude_deg,
-                              activity_start=detail.activity_start,
-                              activity_end=detail.activity_end,
-                              zhr=detail.zhr,
-                              radiant_ra_deg=detail.radiant_ra_deg,
-                              radiant_dec_deg=detail.radiant_dec_deg,
-                              velocity_km_s=detail.velocity_km_s,
-                              dataset_edition=detail.dataset_edition)
-            for event, detail in results]
+    return [_meteor_shower_event(event, detail) for event, detail in results]
+
+
+def _neo_event(event: AstronomicalEvent, approach: NeoApproach, asteroid: Asteroid) -> NeoEvent:
+    # aceleasi campuri ca in normalize_neo_feed (data apropierii = data evenimentului)
+    return NeoEvent(id=asteroid.nasa_id,
+                    external_id=event.external_id,
+                    name=event.name,
+                    event_date=event.start_date.date(),
+                    source=event.source,
+                    close_approach_date=event.start_date.date(),
+                    is_potentially_hazardous=asteroid.is_potentially_hazardous,
+                    estimated_diameter_km=asteroid.diameter_km,
+                    miss_distance_km=approach.miss_distance_km,
+                    relative_velocity_km_h=approach.relative_velocity_km_h,
+                    orbiting_body=approach.orbiting_body)
 
 
 def get_neo_events_from_db(db: Session, start_date: date, end_date: date) -> list[NeoEvent]:
@@ -430,19 +448,21 @@ def get_neo_events_from_db(db: Session, start_date: date, end_date: date) -> lis
                .order_by(AstronomicalEvent.start_date, AstronomicalEvent.name)
                .all())
 
-    # aceleasi campuri ca in normalize_neo_feed (data apropierii = data evenimentului)
-    return [NeoEvent(id=asteroid.nasa_id,
-                     external_id=event.external_id,
-                     name=event.name,
-                     event_date=event.start_date.date(),
-                     source=event.source,
-                     close_approach_date=event.start_date.date(),
-                     is_potentially_hazardous=asteroid.is_potentially_hazardous,
-                     estimated_diameter_km=asteroid.diameter_km,
-                     miss_distance_km=approach.miss_distance_km,
-                     relative_velocity_km_h=approach.relative_velocity_km_h,
-                     orbiting_body=approach.orbiting_body)
-            for event, approach, asteroid in results]
+    return [_neo_event(event, approach, asteroid) for event, approach, asteroid in results]
+
+
+def _eclipse_event(event: AstronomicalEvent, detail: EclipseDetail) -> EclipseEvent:
+    return EclipseEvent(id=event.external_id,
+                        name=event.name,
+                        event_date=event.start_date.date(),
+                        source=event.source,
+                        eclipse_type=detail.eclipse_type,
+                        eclipse_subtype=detail.eclipse_subtype,
+                        greatest_eclipse_td=detail.greatest_eclipse_td,
+                        magnitude=detail.magnitude,
+                        saros_number=detail.saros_number,
+                        duration=detail.duration,
+                        visibility_regions=detail.visibility_regions)
 
 
 def get_eclipse_events_from_db(db: Session, eclipse_type: str, year: int) -> list[EclipseEvent]:
@@ -455,18 +475,7 @@ def get_eclipse_events_from_db(db: Session, eclipse_type: str, year: int) -> lis
                 .order_by(AstronomicalEvent.start_date)
                 .all())
 
-    return [EclipseEvent(id=event.external_id,
-                        name=event.name,
-                        event_date=event.start_date.date(),
-                        source=event.source,
-                        eclipse_type=detail.eclipse_type,
-                        eclipse_subtype=detail.eclipse_subtype,
-                        greatest_eclipse_td=detail.greatest_eclipse_td,
-                        magnitude=detail.magnitude,
-                        saros_number=detail.saros_number,
-                        duration=detail.duration,
-                        visibility_regions=detail.visibility_regions)
-        for event, detail in results]
+    return [_eclipse_event(event, detail) for event, detail in results]
 
 
 def persist_cme_events(db: Session, events: list[CmeEvent]) -> SaveResult:
@@ -550,6 +559,20 @@ def _persist_cme_events_once(db: Session, events: list[CmeEvent]) -> SaveResult:
         raise
 
 
+def _solar_flare_event(event: AstronomicalEvent, detail: SolarFlareDetail) -> SolarFlareEvent:
+    return SolarFlareEvent(id=event.external_id,
+                           name=event.name,
+                           event_date=event.start_date.date(),
+                           source=event.source,
+                           class_type=detail.class_type,
+                           class_letter=detail.class_letter,
+                           class_magnitude=detail.class_magnitude,
+                           begin_time=detail.begin_time,
+                           peak_time=detail.peak_time,
+                           end_time=detail.end_time,
+                           active_region=detail.active_region)
+
+
 def get_solar_flare_events_from_db(db: Session, start_date: date, end_date: date) -> list[SolarFlareEvent]:
     # flare-urile cu data begin_time in [start_date, end_date], ambele inclusive
     results = (db.query(AstronomicalEvent, SolarFlareDetail)
@@ -560,18 +583,26 @@ def get_solar_flare_events_from_db(db: Session, start_date: date, end_date: date
                .order_by(SolarFlareDetail.begin_time, AstronomicalEvent.external_id)
                .all())
 
-    return [SolarFlareEvent(id=event.external_id,
-                            name=event.name,
-                            event_date=event.start_date.date(),
-                            source=event.source,
-                            class_type=detail.class_type,
-                            class_letter=detail.class_letter,
-                            class_magnitude=detail.class_magnitude,
-                            begin_time=detail.begin_time,
-                            peak_time=detail.peak_time,
-                            end_time=detail.end_time,
-                            active_region=detail.active_region)
-            for event, detail in results]
+    return [_solar_flare_event(event, detail) for event, detail in results]
+
+
+def _cme_event(event: AstronomicalEvent, detail: CmeDetail) -> CmeEvent:
+    return CmeEvent(id=event.external_id,
+                    name=event.name,
+                    event_date=event.start_date.date(),
+                    source=event.source,
+                    start_time=detail.start_time,
+                    speed_km_s=detail.speed_km_s,
+                    half_angle_deg=detail.half_angle_deg,
+                    cme_type=detail.cme_type,
+                    analysis_feature_code=detail.analysis_feature_code,
+                    analysis_submission_time=detail.analysis_submission_time,
+                    earth_impact=detail.earth_impact,
+                    earth_arrival_time=detail.earth_arrival_time,
+                    earth_impact_model_completion_time=detail.earth_impact_model_completion_time,
+                    earth_impact_simulation_id=detail.earth_impact_simulation_id,
+                    earth_impact_simulation_au=detail.earth_impact_simulation_au,
+                    earth_impact_feature_code=detail.earth_impact_feature_code)
 
 
 def get_cme_events_from_db(db: Session, start_date: date, end_date: date) -> list[CmeEvent]:
@@ -584,20 +615,48 @@ def get_cme_events_from_db(db: Session, start_date: date, end_date: date) -> lis
                .order_by(CmeDetail.start_time, AstronomicalEvent.external_id)
                .all())
 
-    return [CmeEvent(id=event.external_id,
-                     name=event.name,
-                     event_date=event.start_date.date(),
-                     source=event.source,
-                     start_time=detail.start_time,
-                     speed_km_s=detail.speed_km_s,
-                     half_angle_deg=detail.half_angle_deg,
-                     cme_type=detail.cme_type,
-                     analysis_feature_code=detail.analysis_feature_code,
-                     analysis_submission_time=detail.analysis_submission_time,
-                     earth_impact=detail.earth_impact,
-                     earth_arrival_time=detail.earth_arrival_time,
-                     earth_impact_model_completion_time=detail.earth_impact_model_completion_time,
-                     earth_impact_simulation_id=detail.earth_impact_simulation_id,
-                     earth_impact_simulation_au=detail.earth_impact_simulation_au,
-                     earth_impact_feature_code=detail.earth_impact_feature_code)
-            for event, detail in results]
+    return [_cme_event(event, detail) for event, detail in results]
+
+
+class EventNotFoundError(LookupError):
+    """No event has this id."""
+
+
+class EventDetailsMissingError(LookupError):
+    """The event exists, but its details row does not."""
+
+
+class UnknownEventTypeError(ValueError):
+    """The event has a type that this application does not know."""
+
+
+StoredEvent = NeoEvent | EclipseEvent | MeteorShowerEvent | SolarFlareEvent | CmeEvent
+
+# pentru fiecare event_type: tabela cu detalii si conversia in schema
+_EVENT_READERS = {"NEO": (NeoApproach, _neo_event),
+                  "SOLAR_ECLIPSE": (EclipseDetail, _eclipse_event),
+                  "LUNAR_ECLIPSE": (EclipseDetail, _eclipse_event),
+                  "METEOR_SHOWER": (MeteorShowerDetail, _meteor_shower_event),
+                  "SOLAR_FLARE": (SolarFlareDetail, _solar_flare_event),
+                  "CME": (CmeDetail, _cme_event)}
+
+
+def get_event_from_db(db: Session, event_id: int) -> StoredEvent:
+    # un eveniment dupa id-ul din astronomical_events, cu aceleasi campuri ca in listele de mai sus
+    # erori explicite: un eveniment care nu poate fi citit nu trebuie confundat cu unul fara potriviri
+    # populate_existing: valorile din baza, nu cele ramase in sesiune de la o citire anterioara
+    event = db.get(AstronomicalEvent, event_id, populate_existing=True)
+    if event is None:
+        raise EventNotFoundError(f"Event {event_id} does not exist")
+
+    if event.event_type not in _EVENT_READERS:
+        raise UnknownEventTypeError(f"Event {event_id} has the unknown type {event.event_type!r}")
+    detail_model, to_schema = _EVENT_READERS[event.event_type]
+
+    detail = db.get(detail_model, event_id, populate_existing=True)
+    if detail is None:
+        raise EventDetailsMissingError(f"Event {event_id} ({event.event_type}) has no {detail_model.__tablename__} row")
+    if detail_model is NeoApproach:
+        # diametrul si indicatorul de pericol sunt in tabela asteroizilor
+        return to_schema(event, detail, db.get(Asteroid, detail.asteroid_id, populate_existing=True))
+    return to_schema(event, detail)

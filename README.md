@@ -17,8 +17,8 @@ Platforma centralizează informații despre diferite fenomene astronomice. Utili
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), testele |
-| **Planificat local** | procesarea mesajelor din `outbox`, potrivirea evenimentelor cu abonamentele, notificările, logurile JSON, reîncercarea automată, interfața web |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), regulile de potrivire dintre evenimente și abonamente, testele |
+| **Planificat local** | procesarea mesajelor din `outbox`, notificările, logurile JSON, reîncercarea automată, interfața web |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
 ## Pornire locală (Quick Start)
@@ -158,7 +158,7 @@ Portul din adrese trebuie să fie cel pe care rulează API-ul. Dacă în termina
 
 `POST` nu execută importul, doar înregistrează cererea. Ea rămâne `requested` până când o preia worker-ul (`python -m app.worker`), care trebuie pornit separat. Un worker liber o preia în cel mult 30 de secunde; dacă rulează alt import, cererea își așteaptă rândul. API-ul nu știe dacă worker-ul este pornit.
 
-**Abonamente (orice utilizator autentificat).** Un abonament este o regulă de alertă. Deocamdată este doar salvat: potrivirea cu evenimentele și emailurile sunt planificate (#28–#31).
+**Abonamente (orice utilizator autentificat).** Un abonament este o regulă de alertă. Deocamdată nu trimite nimic: regulile de potrivire cu evenimentele există (secțiunea 4.2), dar emailurile și notificările care le vor folosi sunt planificate (#29–#31).
 
 | Endpoint | Rol |
 |---|---|
@@ -206,7 +206,7 @@ Platforma integrează cinci categorii de evenimente astronomice, toate implement
 - **Ploi de meteoriți** *(implementat)*: cele nouă ploi principale din calendarul IMO (International Meteor Organization), cu perioada de activitate, maximul nominal prezis și rata orară (ZHR) (sursa: set de date fix în `app/data/meteor_showers.json`).
 - **Explozii solare (solar flares)** *(implementat)*: clasa (A, B, C, M, X), începutul, maximul, sfârșitul și regiunea activă (sursa: NASA DONKI).
 - **Ejecții coronale de masă (CME)** *(implementat)*: momentul începerii, viteza, unghiul, tipul de viteză și impactul cu Pământul estimat de modelul WSA-ENLIL (sursa: NASA DONKI).
-- **Abonamente și notificări** *(abonamentele sunt implementate local, notificările sunt planificate)*: utilizatorul autentificat își definește reguli de alertă. Va primi un email când apare un eveniment nou care le respectă (NEO, DONKI) sau o reamintire cu câteva zile înaintea unui eveniment previzibil (eclipse, ploi de meteoriți).
+- **Abonamente și notificări** *(abonamentele și potrivirea lor cu evenimentele sunt implementate local, notificările sunt planificate)*: utilizatorul autentificat își definește reguli de alertă. Va primi un email când apare un eveniment nou care le respectă (NEO, DONKI) sau o reamintire cu câteva zile înaintea unui eveniment previzibil (eclipse, ploi de meteoriți).
 
 **Limitări cunoscute ale sursei NeoWs** (verificate prin comparație cu JPL Close-Approach Data, decembrie 2026):
 
@@ -259,8 +259,8 @@ Backend-ul este scris în **Python / FastAPI** și are o structură pe straturi:
 |---|---|---|
 | API | endpoint-uri REST, validarea parametrilor, coduri de eroare | `app/routers/` |
 | Joburi | importul fiecărei surse, pornit din linia de comandă | `app/jobs/` |
-| Autentificare | validarea token-urilor JWT, cheile publice (JWKS), utilizatorul curent și rolurile; folosită de `GET /api/me` și de endpoint-urile de admin, iar endpoint-urile de evenimente rămân publice | `app/auth/` |
-| Servicii | apelarea NASA, parsare/normalizare, filtrare, persistență | `app/services/` |
+| Autentificare | validarea token-urilor JWT, cheile publice (JWKS), utilizatorul curent și rolurile; folosită de `GET /api/me`, de `/api/subscriptions` și de endpoint-urile de admin, iar endpoint-urile de evenimente rămân publice | `app/auth/` |
+| Servicii | apelarea NASA, parsare/normalizare, filtrare, potrivirea cu abonamentele, persistență | `app/services/` |
 | Date | modele SQLAlchemy și migrări Alembic | `app/models/`, `migrations/` |
 | Contracte | scheme Pydantic pentru request/response | `app/schemas/` |
 
@@ -337,7 +337,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
 
 ### 3.3 Decizii pentru etapa locală
 
-> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox`, validarea token-urilor JWT, furnizorul local de identitate și abonamentele. Procesarea mesajelor din `outbox`, notificările și interfața web sunt planificate local.
+> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox`, validarea token-urilor JWT, furnizorul local de identitate, abonamentele și potrivirea lor cu evenimentele. Procesarea mesajelor din `outbox`, notificările și interfața web sunt planificate local.
 
 - **Fiecare serviciu Azure va sta în spatele unei interfețe mici, cu o implementare locală**, înlocuită de cea Azure în etapa finală:
 
@@ -373,7 +373,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
 
 ### 4.1 Import periodic → salvare → notificarea abonaților
 
-> **Stadiu: parțial implementat.** Local funcționează pașii 1, 2 și 4–9: worker-ul pornește jobul la ora programată, iar jobul descarcă, validează și salvează datele împreună cu mesajele din `outbox`, apoi își înregistrează rularea. Cheia NASA vine din `.env`, nu din Key Vault. Procesarea mesajelor din `outbox` și notificările sunt planificate local (#28–#31), iar Functions, Service Bus și ACS Email sunt țintă Azure.
+> **Stadiu: parțial implementat.** Local funcționează pașii 1, 2 și 4–9: worker-ul pornește jobul la ora programată, iar jobul descarcă, validează și salvează datele împreună cu mesajele din `outbox`, apoi își înregistrează rularea. Cheia NASA vine din `.env`, nu din Key Vault. Procesarea mesajelor din `outbox` și notificările sunt planificate local (#29–#31), iar Functions, Service Bus și ACS Email sunt țintă Azure.
 
 Exemplu pentru NEO, în forma finală. Funcția rulează zilnic, iar celelalte surse au propriul program: cataloagele de eclipse se reîmprospătează lunar, iar CME de câteva ori pe zi.
 
@@ -465,6 +465,13 @@ sequenceDiagram
 - `PATCH` schimbă doar câmpurile trimise, iar `null` șterge un criteriu. Se validează rezultatul final. `event_type` și `trigger` nu se pot modifica: pentru alt tip se creează alt abonament.
 - **Cel mult 20 de abonamente active pentru un utilizator.** Crearea sau reactivarea peste limită primește `409`. Dezactivarea și ștergerea eliberează un loc. Abonamentele inactive nu sunt limitate, deci tabela poate crește prin creări și dezactivări repetate.
 - **Cereri simultane.** Fiecare scriere începe cu un `UPDATE` care nu schimbă nimic pe rândul utilizatorului. El ține blocajul până la commit, deci a doua cerere numără abonamentele abia după ce prima s-a terminat. În SQLite blocajul cuprinde toată baza: dacă nu se eliberează în 5 secunde, de exemplu în timpul unei scrieri lungi, cererea primește `500` și nu salvează nimic. Comportamentul pe SQL Server se verifică în #41.
+
+**Potrivirea cu evenimentele** *(implementat local, în `app/services/matching.py`; încă nefolosită de notificări)*. Pentru un eveniment, `find_matching_subscriptions` întoarce abonamentele active potrivite, ale tuturor utilizatorilor.
+
+- Baza de date alege doar abonamentele active de tipul evenimentului, iar criteriile sunt verificate în Python, cu aceleași filtre ca în API. Un eveniment și un prag dau deci același rezultat în ambele locuri. Costul este că se încarcă toate abonamentele active de acel tip.
+- Trebuie respectate toate criteriile setate. Un eveniment căruia îi lipsește valoarea cerută, de exemplu un CME fără viteză, nu trece de pragul respectiv, dar se potrivește unui abonament fără acel criteriu.
+- `visibility_region` este căutat ca fragment de text, fără diferență între litere mari și mici: `Asia` găsește și „e Asia”, iar un text foarte scurt se potrivește aproape oricărei eclipse.
+- Un eveniment inexistent, fără detalii sau de tip necunoscut produce o eroare, nu o listă goală.
 
 ### 4.3 Consultarea evenimentelor
 
