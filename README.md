@@ -17,8 +17,8 @@ Platforma centralizează informații despre diferite fenomene astronomice. Utili
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), regulile de potrivire dintre evenimente și abonamente, șabloanele de email și scrierea lor ca fișiere `.eml`, testele |
-| **Planificat local** | procesarea mesajelor din `outbox`, notificările, logurile JSON, reîncercarea automată, interfața web |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), regulile de potrivire dintre evenimente și abonamente, șabloanele de email și scrierea lor ca fișiere `.eml`, notificările la apariție (procesarea mesajelor din `outbox`), testele |
+| **Planificat local** | reamintirile, linkul de dezabonare, istoricul notificărilor în API, logurile JSON, reîncercarea automată, interfața web |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
 ## Pornire locală (Quick Start)
@@ -68,6 +68,7 @@ API-ul, joburile și Alembic citesc aceeași configurare din fișierul `.env`. V
 | `EMAIL_SENDER` | `local` | cum se trimit emailurile; deocamdată există doar `local`, care scrie fișiere `.eml` și nu trimite nimic în rețea |
 | `EMAIL_OUTPUT_DIR` | `.emails` în folderul proiectului | folderul fișierelor `.eml`; o cale relativă se calculează față de proiect |
 | `EMAIL_FROM` | `alerts@astroalert.example` | adresa expeditorului, fără nume |
+| `UNSUBSCRIBE_URL` | `http://127.0.0.1:8000/unsubscribe` | adresa din linkul de dezabonare; pagina și tokenul vin cu #32 |
 | `APP_ENV` | goală | doar valoarea exactă `development` activează furnizorul local de identitate (pasul 5); nu se setează niciodată pe un server public |
 | `DEV_IDENTITY_PASSWORD` | goală | parola comună a utilizatorilor locali predefiniți; fără ea login-ul local răspunde `503` |
 
@@ -115,7 +116,7 @@ python -m app.worker
 | `eclipses` | pe 1 ale lunii, la 05:00 |
 | `meteor-showers` | pe 1 ianuarie, la 04:00 |
 
-La pornire, worker-ul rulează o dată fiecare sursă care nu are încă un import reușit în perioada curentă (intervalul de 6 ore, luna sau anul, în UTC). Contează și importurile făcute din linia de comandă. La fiecare 30 de secunde preia și cererile cu starea `requested` din `ingestion_runs`. Importurile rulează pe rând, iar unul eșuat este înregistrat și nu oprește worker-ul. Oprirea se face cu Ctrl+C, după ce se termină importul în curs. Este suficient un singur worker: doi porniți simultan ar repeta importurile programate. Datele nu se dublează, cu o excepție rară: dacă JPL corectează momentul unei apropieri chiar între două importuri `neo` simultane, ea poate apărea de două ori.
+La pornire, worker-ul rulează o dată fiecare sursă care nu are încă un import reușit în perioada curentă (intervalul de 6 ore, luna sau anul, în UTC). Contează și importurile făcute din linia de comandă. La fiecare 30 de secunde preia și cererile cu starea `requested` din `ingestion_runs`, apoi trimite notificările pentru evenimentele noi, ca fișiere `.eml` în `.emails/`. Importurile rulează pe rând, iar unul eșuat este înregistrat și nu oprește worker-ul. Oprirea se face cu Ctrl+C, după ce se termină importul în curs. Este suficient un singur worker: doi porniți simultan ar repeta importurile programate. Datele nu se dublează, cu o excepție rară: dacă JPL corectează momentul unei apropieri chiar între două importuri `neo` simultane, ea poate apărea de două ori.
 
 **Demonstrație fără internet.** După ce joburile au rulat o dată, API-ul funcționează fără internet, din baza salvată. Pe o bază nouă, fără internet, se poate importa `meteor-showers`.
 
@@ -160,7 +161,7 @@ Portul din adrese trebuie să fie cel pe care rulează API-ul. Dacă în termina
 
 `POST` nu execută importul, doar înregistrează cererea. Ea rămâne `requested` până când o preia worker-ul (`python -m app.worker`), care trebuie pornit separat. Un worker liber o preia în cel mult 30 de secunde; dacă rulează alt import, cererea își așteaptă rândul. API-ul nu știe dacă worker-ul este pornit.
 
-**Abonamente (orice utilizator autentificat).** Un abonament este o regulă de alertă. Deocamdată nu trimite nimic: regulile de potrivire cu evenimentele există (secțiunea 4.2), iar emailurile pot fi generate local (secțiunea 4.4), dar notificările care le vor lega sunt planificate (#30, #31).
+**Abonamente (orice utilizator autentificat).** Un abonament este o regulă de alertă. Cât timp rulează worker-ul, un eveniment nou NEO, explozie solară sau CME care se potrivește (secțiunea 4.2) produce un email local (secțiunea 4.4). Reamintirile pentru eclipse și ploi de meteoriți sunt planificate (#31).
 
 | Endpoint | Rol |
 |---|---|
@@ -168,7 +169,7 @@ Portul din adrese trebuie să fie cel pe care rulează API-ul. Dacă în termina
 | `GET /api/subscriptions` | abonamentele proprii, cele mai noi primele; filtre `event_type` și `is_active`, paginare cu `limit` (1–200, implicit 50) și `offset` |
 | `GET /api/subscriptions/{id}` | un abonament propriu |
 | `PATCH /api/subscriptions/{id}` | modifică criteriile, `remind_days_before` sau `is_active` |
-| `DELETE /api/subscriptions/{id}` | îl șterge definitiv; răspunde `204` |
+| `DELETE /api/subscriptions/{id}` | îl șterge definitiv, împreună cu istoricul notificărilor lui; răspunde `204` |
 | `GET /api/admin/subscriptions` | doar `Admin`, doar citire: abonamentele tuturor, fără email; în plus, filtrul `user_id` |
 
 Exemplu de corp pentru `POST`: `{"event_type": "NEO", "hazardous_only": true, "max_distance_km": 1000000}`. Criteriile și regulile sunt în secțiunea 4.2.
@@ -201,14 +202,14 @@ O încălcare intenționată se justifică în `tools/verification/integrity_exc
 
 ## 2. Funcționalități
 
-Platforma integrează cinci categorii de evenimente astronomice, toate implementate local, și abonamente, pentru care urmează notificările:
+Platforma integrează cinci categorii de evenimente astronomice, toate implementate local, și abonamente cu notificări prin email:
 
 - **Near-Earth Objects (NEO)** *(implementat)*: asteroizii care se apropie de Pământ, cu distanța, viteza, dimensiunea și potențialul periculos (sursa: NASA JPL).
 - **Eclipse solare și lunare** *(implementat)*: evenimentele din cataloagele NASA, cu tipul eclipsei, magnitudinea, seria Saros, durata și regiunile de vizibilitate.
 - **Ploi de meteoriți** *(implementat)*: cele nouă ploi principale din calendarul IMO (International Meteor Organization), cu perioada de activitate, maximul nominal prezis și rata orară (ZHR) (sursa: set de date fix în `app/data/meteor_showers.json`).
 - **Explozii solare (solar flares)** *(implementat)*: clasa (A, B, C, M, X), începutul, maximul, sfârșitul și regiunea activă (sursa: NASA DONKI).
 - **Ejecții coronale de masă (CME)** *(implementat)*: momentul începerii, viteza, unghiul, tipul de viteză și impactul cu Pământul estimat de modelul WSA-ENLIL (sursa: NASA DONKI).
-- **Abonamente și notificări** *(abonamentele și potrivirea lor cu evenimentele sunt implementate local, notificările sunt planificate)*: utilizatorul autentificat își definește reguli de alertă. Va primi un email când apare un eveniment nou care le respectă (NEO, DONKI) sau o reamintire cu câteva zile înaintea unui eveniment previzibil (eclipse, ploi de meteoriți).
+- **Abonamente și notificări** *(abonamentele și potrivirea lor cu evenimentele și notificările la apariție sunt implementate local, reamintirile sunt planificate)*: utilizatorul autentificat își definește reguli de alertă. Primește un email când apare un eveniment nou care le respectă (NEO, DONKI) sau o reamintire cu câteva zile înaintea unui eveniment previzibil (eclipse, ploi de meteoriți).
 
 **Sursa datelor NEO.** Apropierile vin din JPL [Close-Approach Data](https://ssd-api.jpl.nasa.gov/doc/cad.html) (CAD), iar clasificarea ca potențial periculos din [Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html) (SBDB). Inițial s-a folosit NASA NeoWs. O comparație pentru 2 noiembrie 2026 – 10 ianuarie 2027, făcută pe 28 decembrie 2026, a arătat că îi lipsesc aproape toate apropierile mici:
 
@@ -343,18 +344,18 @@ flowchart LR
 | Observabilitate | **Application Insights + Log Analytics + Azure Monitor Alerts** | Loguri, trace-uri distribuite, metrici, alerte (vezi secțiunea 6). |
 | Infrastructură | **Terraform** (+ Azure CLI) | Toate resursele de mai sus sunt definite ca Infrastructure as Code. |
 
-Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor_shower_details`, `outbox`, `users` și `subscriptions`. **Planificată local:** `notifications`.
+Tabele adăugate modelului inițial. Toate sunt implementate: `ingestion_runs`, `meteor_shower_details`, `outbox`, `users`, `subscriptions` și `notifications`.
 
 - `users`: id-ul intern, plus `entra_object_id` (claim-ul `oid` din token, unic) și emailul, care este opțional și poate să nu fie unic. Rândul se creează la prima cerere autentificată. Rolurile nu se salvează: se citesc din token la fiecare cerere.
 - `subscriptions`: regulile de alertă: `user_id`, `event_type`, `trigger`, `remind_days_before`, `is_active` și câte o coloană pentru fiecare criteriu (secțiunea 4.2). Criteriile nesetate sau care nu țin de tipul ales sunt goale.
-- `notifications`: istoricul trimiterilor: `subscription_id`, `event_id`, `status`, `sent_at`. Are constrângerea `UNIQUE(subscription_id, event_id)`, ca să nu se trimită aceeași alertă de două ori.
+- `notifications`: istoricul trimiterilor: `subscription_id`, `event_id`, `status` (`pending`, `sent`, `failed`), `created_at`, `sent_at`. Are constrângerea `UNIQUE(subscription_id, event_id)`, ca să nu se trimită aceeași alertă de două ori. Istoricul nu este permanent: ștergerea unui abonament șterge definitiv și notificările lui, pentru că fiecare notificare depinde de abonamentul ei, iar SQLite poate refolosi id-ul lui. Dezactivarea le păstrează. `GET /api/me/notifications` (#33) va arăta deci doar notificările abonamentelor care încă există.
 - `ingestion_runs`: o înregistrare pentru fiecare rulare a importului (vezi secțiunea 6).
 - `outbox`: mesajele pentru evenimentele noi NEO și DONKI (`event_id`, `event_type`, `created_at`, `processed_at`), scrise în aceeași tranzacție cu evenimentul. Are constrângerea `UNIQUE(event_id)`, deci un eveniment are cel mult un mesaj. `processed_at` gol înseamnă mesaj neprocesat.
 - `meteor_shower_details`: detaliile ploilor de meteoriți (1:1 cu `astronomical_events`).
 
 ### 3.3 Decizii pentru etapa locală
 
-> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox`, validarea token-urilor JWT, furnizorul local de identitate, abonamentele, potrivirea lor cu evenimentele și emailurile scrise local. Procesarea mesajelor din `outbox`, notificările și interfața web sunt planificate local.
+> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox`, validarea token-urilor JWT, furnizorul local de identitate, abonamentele, potrivirea lor cu evenimentele, emailurile scrise local și notificările la apariție. Reamintirile și interfața web sunt planificate local.
 
 - **Fiecare serviciu Azure va sta în spatele unei interfețe mici, cu o implementare locală**, înlocuită de cea Azure în etapa finală:
 
@@ -362,18 +363,20 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
   |---|---|---|
   | Functions (codul importului) | joburi `python -m app.jobs ingest <sursă>`, rulate manual | implementat local |
   | Functions (Timer trigger) | un worker local care programează joburile (`python -m app.worker`, APScheduler) | implementat local |
-  | Service Bus | tabela `outbox`, citită de notifier | scrierea: implementată local; citirea: planificată local (#30) |
-  | Communication Services Email | emailuri scrise ca fișiere `.eml` într-un folder configurabil | implementat local, încă nefolosit de notificări (secțiunea 4.4) |
+  | Service Bus | tabela `outbox`, citită de notifier | implementat local |
+  | Communication Services Email | emailuri scrise ca fișiere `.eml` într-un folder configurabil | implementat local (secțiunea 4.4) |
   | Entra External ID | un furnizor de identitate de dezvoltare, care emite token-uri JWT locale | implementat local |
   | Key Vault | fișierul `.env` | implementat local |
 
-- **Outbox tranzacțional** *(scrierea este implementată local, procesarea este planificată local)*. Un eveniment nou NEO sau DONKI și mesajul lui se scriu în aceeași tranzacție, deci evenimentul nu poate fi salvat fără mesajul de notificare. Evenimentele care existau în baza de date înainte de introducerea tabelei nu primesc mesaje. Service Bus este doar mijlocul de transport.
+- **Outbox tranzacțional** *(implementat local)*. Un eveniment nou NEO sau DONKI și mesajul lui se scriu în aceeași tranzacție, deci evenimentul nu poate fi salvat fără mesajul de notificare. Evenimentele care existau în baza de date înainte de introducerea tabelei nu primesc mesaje. Service Bus este doar mijlocul de transport.
 - **Data canonică a evenimentului.** `astronomical_events.start_date` este data după care se filtrează, se sortează și se trimit reamintirile: data apropierii (NEO), data eclipsei sau data maximului (ploi de meteoriți).
-- **Două tipuri de notificări** *(planificat local)*:
+- **Două tipuri de notificări** *(la apariție: implementat local; reamintirile: planificate local, #31)*:
   - la apariție, pentru NEO și DONKI: doar aceste tipuri primesc rânduri în `outbox`;
   - reamintire cu N zile înainte de data canonică (implicit 7), pentru eclipse și ploi de meteoriți, care sunt cunoscute cu ani înainte. Ele nu primesc rânduri în `outbox`.
-- **Doar evenimentele noi declanșează alerte** *(planificat local)*. Actualizarea unui eveniment existent nu creează un mesaj în `outbox` și nu trimite email (limitare asumată). De exemplu, un CME importat înainte de a fi modelat poate primi mai târziu o predicție de impact cu Pământul; această actualizare nu generează o nouă notificare. La crearea unui abonament, evenimentele viitoare care se potrivesc deja sunt afișate, fără email.
-- **Importuri cerute de admin** *(implementat local)*. Endpoint-ul de admin creează o cerere de rulare (`requested`, răspuns `202 Accepted`). Procesul de import o preia; API-ul nu apelează niciodată sursele externe și nici nu încarcă codul care o face. Dacă pentru aceeași sursă există deja o cerere care așteaptă, răspunsul conține id-ul ei, ca apăsările repetate să nu adune importuri identice. Verificarea și inserarea nu sunt atomice: cererile simultane pentru aceeași sursă pot crea mai multe rulări `requested`. Worker-ul le execută pe toate, pe rând, iar o cerere ulterioară o primește pe cea mai veche dintre cele care încă așteaptă. Importurile sunt idempotente, deci evenimentele nu se dublează, dar rulările în plus repetă munca și pot consuma suplimentar cota cheii NASA (la `neo`).
+- **Doar evenimentele noi declanșează alerte** *(implementat local)*. Actualizarea unui eveniment existent nu creează un mesaj în `outbox` și nu trimite email (limitare asumată). Un email pleacă numai pentru evenimentele apărute după crearea abonamentului; cele existente vor fi afișate la abonare, fără email (#33).
+- **Un CME așteaptă simularea** *(implementat local)*. Mesajul lui se procesează când există o simulare completă sau, cel târziu, la 24 de ore de la începutul CME-ului, ca emailul să conțină efectul estimat asupra Pământului. O predicție schimbată după trimiterea emailului nu se mai anunță.
+- **Mesajele prea vechi se închid fără email** *(implementat local)*: un NEO a cărui dată de apropiere a trecut, o explozie solară sau un CME început cu peste 72 de ore în urmă. Astfel, o bază nouă sau o pauză lungă a worker-ului nu produce emailuri despre evenimente depășite. Numărul lor apare în log.
+- **Importuri cerute de admin** *(implementat local)*. Endpoint-ul de admin creează o cerere de rulare (`requested`, răspuns `202 Accepted`). Procesul de import o preia; API-ul nu apelează niciodată sursele externe și nici nu încarcă codul care o face. Dacă pentru aceeași sursă există deja o cerere care așteaptă, răspunsul conține id-ul ei, ca apăsările repetate să nu adune importuri identice. Verificarea și inserarea nu sunt atomice: cererile simultane pentru aceeași sursă pot crea mai multe rulări `requested`. Worker-ul le execută pe toate, pe rând, iar o cerere ulterioară o primește pe cea mai veche dintre cele care încă așteaptă. Importurile sunt idempotente, deci evenimentele nu se dublează, dar rulările în plus repetă munca și cererile către sursă.
 - **Surse de date:**
   - NEO: NASA JPL (CAD și SBDB), fără cheie;
   - eclipse: toate cataloagele NASA pentru 2011–2050, reîmprospătate la fiecare rulare a jobului, programată lunar;
@@ -390,7 +393,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
 
 ### 4.1 Import periodic → salvare → notificarea abonaților
 
-> **Stadiu: parțial implementat.** Local funcționează pașii 1, 2 și 4–9: worker-ul pornește jobul la ora programată, iar jobul descarcă, validează și salvează datele împreună cu mesajele din `outbox`, apoi își înregistrează rularea. Procesarea mesajelor din `outbox` și notificările sunt planificate local (#30, #31), iar Functions, Service Bus și ACS Email sunt țintă Azure.
+> **Stadiu: parțial implementat.** Local funcționează pașii 1–8: worker-ul pornește jobul la ora programată, iar jobul descarcă, validează și salvează datele împreună cu mesajele din `outbox`, apoi își înregistrează rularea. Tot worker-ul citește direct tabela `outbox`, fără Service Bus (pașii 9 și 11), alege abonamentele și scrie emailurile ca fișiere `.eml` (pașii 13–15 și 17). Functions, Service Bus și ACS Email sunt țintă Azure.
 
 Exemplu pentru NEO, în forma finală. Funcția rulează la 6 ore, iar celelalte surse au propriul program: cataloagele de eclipse se reîmprospătează lunar, iar CME de patru ori pe zi.
 
@@ -437,8 +440,18 @@ sequenceDiagram
 Decizii de design:
 
 - *(Implementat local)* **Importul este idempotent.** Upsert-ul după `(source, external_id)` face ca rularea repetată (retry sau rulare manuală) să actualizeze evenimentele existente în loc să creeze duplicate. Logica există deja în `app/services/persistence.py`.
-- *(Scrierea este implementată local, procesarea este planificată)* **Doar evenimentele noi primesc un mesaj**, nu toate cele reîmprospătate, și mesajul conține doar `event_id` și `event_type`. Mesajul se scrie în `outbox` în aceeași tranzacție cu evenimentul, doar pentru NEO și DONKI. După commit, rândurile din `outbox` sunt procesate și publicate pe Service Bus; funcția de import nu publică direct. Mecanismul de procesare se stabilește în etapa Azure (M6). Notifier-ul citește datele actuale din baza de date.
-- *(Planificat)* **Notificarea se trimite cel mult o dată.** Rândul din `notifications` se scrie înainte de trimitere, iar constrângerea unică oprește dublurile atunci când Service Bus livrează același mesaj de mai multe ori (*at-least-once delivery*).
+- *(Implementat local; publicarea pe Service Bus este planificată)* **Doar evenimentele noi primesc un mesaj**, nu toate cele reîmprospătate, și mesajul conține doar `event_id` și `event_type`. Mesajul se scrie în `outbox` în aceeași tranzacție cu evenimentul, doar pentru NEO și DONKI. După commit, rândurile din `outbox` sunt procesate și publicate pe Service Bus; funcția de import nu publică direct. Mecanismul de procesare se stabilește în etapa Azure (M6). Notifier-ul citește datele actuale din baza de date.
+- *(Implementat local)* **Notificarea se trimite cel mult o dată.** Rândul din `notifications` se scrie înainte de trimitere, iar constrângerea unică oprește dublurile atunci când Service Bus livrează același mesaj de mai multe ori (*at-least-once delivery*). Doi workeri simultani pot parcurge același mesaj, dar trimit un singur email per abonament și eveniment. Prețul acestei reguli este că o alertă se poate pierde, dar nu se dublează:
+
+  | Ce se întâmplă | Starea notificării | Emailul |
+  |---|---|---|
+  | procesul se oprește după salvarea rândului, înainte de email | rămâne `pending` | pierdut, nu se retrimite |
+  | procesul se oprește (sau baza dă eroare) după email, înainte de salvarea stării | rămâne `pending` | trimis o dată |
+  | trimiterea eșuează sau utilizatorul nu are adresă de email | `failed` | pierdut, nu se reîncearcă |
+  | procesul se oprește (sau baza dă eroare) după un eșec, înainte de salvarea stării | rămâne `pending` | pierdut, nu se retrimite |
+  | evenimentul nu are detalii sau are un tip necunoscut | nu există rând, doar o eroare în log | nu se trimite |
+
+  Deci `pending` nu arată dacă emailul a plecat. O oprire nu blochează mesajul din `outbox`: la următoarea pornire, abonații rămași sunt notificați, iar mesajul se închide. O configurare greșită (`EMAIL_SENDER`, `EMAIL_FROM`, `EMAIL_OUTPUT_DIR`, `UNSUBSCRIBE_URL`) oprește trimiterea înainte de orice modificare, iar mesajele așteaptă corectarea ei; cele care depășesc între timp limitele de vechime se închid fără email. Un mesaj rămâne deschis pe termen nelimitat doar dacă evenimentul lui nu poate fi citit, de exemplu din cauza unor valori corupte manual în baza de date; eroarea apare în log la fiecare verificare, iar celelalte mesaje sunt procesate.
 
 ### 4.2 Crearea unui abonament (utilizator autentificat)
 
@@ -481,7 +494,7 @@ sequenceDiagram
 - **Cel mult 20 de abonamente active pentru un utilizator.** Crearea sau reactivarea peste limită primește `409`. Dezactivarea și ștergerea eliberează un loc. Abonamentele inactive nu sunt limitate, deci tabela poate crește prin creări și dezactivări repetate.
 - **Cereri simultane.** Fiecare scriere începe cu un `UPDATE` care nu schimbă nimic pe rândul utilizatorului. El ține blocajul până la commit, deci a doua cerere numără abonamentele abia după ce prima s-a terminat. În SQLite blocajul cuprinde toată baza: dacă nu se eliberează în 5 secunde, de exemplu în timpul unei scrieri lungi, cererea primește `500` și nu salvează nimic. Comportamentul pe SQL Server se verifică în #41.
 
-**Potrivirea cu evenimentele** *(implementat local, în `app/services/matching.py`; încă nefolosită de notificări)*. Pentru un eveniment, `find_matching_subscriptions` întoarce abonamentele active potrivite, ale tuturor utilizatorilor.
+**Potrivirea cu evenimentele** *(implementat local, în `app/services/matching.py`)*. Pentru un eveniment, `find_matching_subscriptions` întoarce abonamentele active potrivite, ale tuturor utilizatorilor.
 
 - Baza de date alege doar abonamentele active de tipul evenimentului, iar criteriile sunt verificate în Python, cu aceleași filtre ca în API. Un eveniment și un prag dau deci același rezultat în ambele locuri. Costul este că se încarcă toate abonamentele active de acel tip.
 - Trebuie respectate toate criteriile setate. Un eveniment căruia îi lipsește valoarea cerută, de exemplu un CME fără viteză, nu trece de pragul respectiv, dar se potrivește unui abonament fără acel criteriu.
@@ -521,7 +534,7 @@ Limitările datelor NEO sunt în secțiunea 2.
 
 ### 4.4 Emailurile
 
-> **Stadiu: parțial implementat.** Șabloanele și scrierea locală funcționează, dar nimic nu le apelează încă: notificările (#30), reamintirile (#31) și linkul semnat de dezabonare (#32) sunt planificate. Trimiterea reală, prin Azure Communication Services, este țintă Azure (#50).
+> **Stadiu: parțial implementat.** Emailurile la apariție sunt scrise local de worker. Reamintirile (#31) și linkul semnat de dezabonare (#32) sunt planificate; până atunci linkul din emailuri nu funcționează. Trimiterea reală, prin Azure Communication Services, este țintă Azure (#50).
 
 - **Interfața.** `EmailSender.send(message)` trimite un email sau ridică `EmailSendError`. Implementarea se alege cu `EMAIL_SENDER`. O valoare necunoscută produce o eroare la crearea sender-ului, iar API-ul pornește normal.
 - **Implementarea locală** scrie fiecare email ca fișier `.eml` standard, care poate fi deschis cu un client de email. Numele conține momentul UTC și un id unic, nu și adresa. Fișierul apare la calea finală abia după ce este scris complet. O oprire bruscă poate lăsa un fișier `.tmp`, care poate fi șters.
@@ -579,16 +592,16 @@ Rolurile vor fi definite ca *App Roles* în Entra și vor ajunge în token în c
 | Istoricul propriilor notificări (`GET /api/me/notifications`) | ❌ | ✅ | ✅ | – | planificat local (#33) |
 | Rulări de import, declanșare manuală (`/api/admin/ingestion/...`) | ❌ | ❌ | ✅ | – | implementat local |
 | Scriere evenimente în baza de date | ❌ | ❌ | ❌ | ✅ doar Function `ingest-*` | local: doar joburile; identitățile: țintă Azure |
-| Citire abonamente + scriere notificări | ❌ | ❌ | ❌ | ✅ doar Function `notifier` | planificat local (#30); identitățile: țintă Azure |
+| Citire abonamente + scriere notificări | ❌ | ❌ | ❌ | ✅ doar Function `notifier` | implementat local, în worker; identitățile: țintă Azure |
 
 Reguli de autorizare (regulile 1 și 2 și limita de abonamente din regula 4 sunt implementate local, restul sunt planificate):
 
 1. **Ownership.** Orice operație pe `/api/subscriptions/{id}` filtrează după `user_id` luat din token, niciodată din body sau din URL. Dacă abonamentul aparține altcuiva, răspunsul este `404 Not Found`, nu `403`, ca să nu se poată afla ce id-uri există. Regula este valabilă și pentru `Admin`, care vede abonamentele altora doar prin `GET /api/admin/subscriptions`.
 2. **Evenimentele sunt read-only prin API.** Niciun endpoint public nu modifică evenimentele astronomice. Ele sunt scrise doar de funcțiile de import.
 3. **Least privilege în baza de date.** Fiecare Managed Identity are un utilizator SQL propriu, cu drepturi minime:
-   - API-ul: citire pe evenimente și scriere doar pe `users`, `subscriptions` și `ingestion_runs` (doar cererile de import);
+   - API-ul: citire pe evenimente și scriere doar pe `users`, `subscriptions`, `ingestion_runs` (doar cererile de import) și ștergere din `notifications`, odată cu abonamentul;
    - funcțiile de import: scriere pe tabelele de evenimente, pe `outbox` și pe `ingestion_runs`;
-   - notifier-ul: citire pe `subscriptions` și scriere pe `notifications`.
+   - notifier-ul: citire pe tabelele de evenimente, `users`, `subscriptions` și `outbox`, scriere pe `notifications` și actualizarea `outbox.processed_at`.
 4. **Limitări anti-abuz:**
    - cel mult 20 de abonamente active per utilizator *(implementat local)*;
    - emailurile se trimit doar la o adresă verificată; claim-ul `email` din token nu garantează acest lucru, deci metoda de verificare trebuie stabilită înainte de trimiterea emailurilor reale (#50);

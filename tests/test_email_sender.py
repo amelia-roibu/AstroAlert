@@ -330,3 +330,42 @@ def test_written_emails_are_ignored_by_git(tmp_path, path):
     shutil.copy(PROJECT_ROOT / ".gitignore", tmp_path / ".gitignore")
     result = subprocess.run(["git", "-C", str(tmp_path), "-c", "core.excludesFile=", "check-ignore", "-q", path])
     assert result.returncode == 0
+
+
+def test_check_accepts_a_new_folder_and_leaves_nothing_in_it(tmp_path):
+    folder = tmp_path / "new" / "emails"
+
+    LocalFileSender(folder, "alerts@astroalert.example").check()
+
+    assert folder.is_dir() and list(folder.iterdir()) == []
+
+
+@pytest.mark.parametrize("path", ["file", "file/emails", "nul\0character"])
+def test_check_refuses_a_folder_that_cannot_be_used(tmp_path, path):
+    (tmp_path / "file").touch()
+
+    with pytest.raises(EmailConfigurationError, match="EMAIL_OUTPUT_DIR"):
+        LocalFileSender(tmp_path / path, "alerts@astroalert.example").check()
+
+
+def test_check_uses_a_path_as_long_as_the_real_one(tmp_path, monkeypatch):
+    # altfel, intr-un folder cu o cale foarte lunga, proba ar reusi, iar fiecare email ar esua
+    probes, written = [], []
+    real_touch, real_replace = Path.touch, os.replace
+
+    def touch(path, *args, **kwargs):
+        probes.append(path.name)
+        real_touch(path, *args, **kwargs)
+
+    def replace(source, target):
+        written.append(Path(source).name)
+        real_replace(source, target)
+
+    monkeypatch.setattr(Path, "touch", touch)
+    monkeypatch.setattr(sender_module.os, "replace", replace)
+    sender = LocalFileSender(tmp_path, "alerts@astroalert.example")
+    sender.check()
+    sender.send(OutgoingEmail("ana@example.com", "Subject", "Text"))
+
+    assert len(probes) == len(written) == 1
+    assert len(probes[0]) == len(written[0])

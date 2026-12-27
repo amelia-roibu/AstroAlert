@@ -18,7 +18,7 @@ for _name in ("APP_ENV", "DEV_IDENTITY_PASSWORD", "AUTH_ISSUER", "AUTH_AUDIENCE"
 
 # emailurile scrise de teste nu ajung in proiect
 os.environ["EMAIL_OUTPUT_DIR"] = str(_TEST_DB_DIR / "emails")
-for _name in ("EMAIL_SENDER", "EMAIL_FROM"):
+for _name in ("EMAIL_SENDER", "EMAIL_FROM", "UNSUBSCRIBE_URL"):
     os.environ[_name] = ""
 
 
