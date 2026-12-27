@@ -17,7 +17,7 @@ Platforma centralizează informații despre diferite fenomene astronomice. Utili
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), regulile de potrivire dintre evenimente și abonamente, testele |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), regulile de potrivire dintre evenimente și abonamente, șabloanele de email și scrierea lor ca fișiere `.eml`, testele |
 | **Planificat local** | procesarea mesajelor din `outbox`, notificările, logurile JSON, reîncercarea automată, interfața web |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
@@ -66,6 +66,9 @@ API-ul, joburile și Alembic citesc aceeași configurare din fișierul `.env`. V
 | `DONKI_BASE_URL` | serverul CCMC | adresa NASA DONKI; nu cere cheie |
 | `DONKI_LOOKBACK_DAYS` | `30` | câte zile importă `solar-flares` și `cmes` (1–60) |
 | `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | goale | validarea token-urilor JWT (secțiunea 5.1); nu sunt secrete și nu sunt necesare pentru endpoint-urile publice |
+| `EMAIL_SENDER` | `local` | cum se trimit emailurile; deocamdată există doar `local`, care scrie fișiere `.eml` și nu trimite nimic în rețea |
+| `EMAIL_OUTPUT_DIR` | `.emails` în folderul proiectului | folderul fișierelor `.eml`; o cale relativă se calculează față de proiect |
+| `EMAIL_FROM` | `alerts@astroalert.example` | adresa expeditorului, fără nume |
 | `APP_ENV` | goală | doar valoarea exactă `development` activează furnizorul local de identitate (pasul 5); nu se setează niciodată pe un server public |
 | `DEV_IDENTITY_PASSWORD` | goală | parola comună a utilizatorilor locali predefiniți; fără ea login-ul local răspunde `503` |
 
@@ -158,7 +161,7 @@ Portul din adrese trebuie să fie cel pe care rulează API-ul. Dacă în termina
 
 `POST` nu execută importul, doar înregistrează cererea. Ea rămâne `requested` până când o preia worker-ul (`python -m app.worker`), care trebuie pornit separat. Un worker liber o preia în cel mult 30 de secunde; dacă rulează alt import, cererea își așteaptă rândul. API-ul nu știe dacă worker-ul este pornit.
 
-**Abonamente (orice utilizator autentificat).** Un abonament este o regulă de alertă. Deocamdată nu trimite nimic: regulile de potrivire cu evenimentele există (secțiunea 4.2), dar emailurile și notificările care le vor folosi sunt planificate (#29–#31).
+**Abonamente (orice utilizator autentificat).** Un abonament este o regulă de alertă. Deocamdată nu trimite nimic: regulile de potrivire cu evenimentele există (secțiunea 4.2), iar emailurile pot fi generate local (secțiunea 4.4), dar notificările care le vor lega sunt planificate (#30, #31).
 
 | Endpoint | Rol |
 |---|---|
@@ -261,6 +264,7 @@ Backend-ul este scris în **Python / FastAPI** și are o structură pe straturi:
 | Joburi | importul fiecărei surse, pornit din linia de comandă | `app/jobs/` |
 | Autentificare | validarea token-urilor JWT, cheile publice (JWKS), utilizatorul curent și rolurile; folosită de `GET /api/me`, de `/api/subscriptions` și de endpoint-urile de admin, iar endpoint-urile de evenimente rămân publice | `app/auth/` |
 | Servicii | apelarea NASA, parsare/normalizare, filtrare, potrivirea cu abonamentele, persistență | `app/services/` |
+| Emailuri | șabloanele și interfața de trimitere; local, fișiere `.eml` | `app/mail/` |
 | Date | modele SQLAlchemy și migrări Alembic | `app/models/`, `migrations/` |
 | Contracte | scheme Pydantic pentru request/response | `app/schemas/` |
 
@@ -337,7 +341,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
 
 ### 3.3 Decizii pentru etapa locală
 
-> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox`, validarea token-urilor JWT, furnizorul local de identitate, abonamentele și potrivirea lor cu evenimentele. Procesarea mesajelor din `outbox`, notificările și interfața web sunt planificate local.
+> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox`, validarea token-urilor JWT, furnizorul local de identitate, abonamentele, potrivirea lor cu evenimentele și emailurile scrise local. Procesarea mesajelor din `outbox`, notificările și interfața web sunt planificate local.
 
 - **Fiecare serviciu Azure va sta în spatele unei interfețe mici, cu o implementare locală**, înlocuită de cea Azure în etapa finală:
 
@@ -346,7 +350,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
   | Functions (codul importului) | joburi `python -m app.jobs ingest <sursă>`, rulate manual | implementat local |
   | Functions (Timer trigger) | un worker local care programează joburile (`python -m app.worker`, APScheduler) | implementat local |
   | Service Bus | tabela `outbox`, citită de notifier | scrierea: implementată local; citirea: planificată local (#30) |
-  | Communication Services Email | emailuri scrise ca fișiere `.eml` într-un folder configurabil | planificat local (#29) |
+  | Communication Services Email | emailuri scrise ca fișiere `.eml` într-un folder configurabil | implementat local, încă nefolosit de notificări (secțiunea 4.4) |
   | Entra External ID | un furnizor de identitate de dezvoltare, care emite token-uri JWT locale | implementat local |
   | Key Vault | fișierul `.env` | implementat local |
 
@@ -373,7 +377,7 @@ Tabele adăugate modelului inițial. **Implementate:** `ingestion_runs`, `meteor
 
 ### 4.1 Import periodic → salvare → notificarea abonaților
 
-> **Stadiu: parțial implementat.** Local funcționează pașii 1, 2 și 4–9: worker-ul pornește jobul la ora programată, iar jobul descarcă, validează și salvează datele împreună cu mesajele din `outbox`, apoi își înregistrează rularea. Cheia NASA vine din `.env`, nu din Key Vault. Procesarea mesajelor din `outbox` și notificările sunt planificate local (#29–#31), iar Functions, Service Bus și ACS Email sunt țintă Azure.
+> **Stadiu: parțial implementat.** Local funcționează pașii 1, 2 și 4–9: worker-ul pornește jobul la ora programată, iar jobul descarcă, validează și salvează datele împreună cu mesajele din `outbox`, apoi își înregistrează rularea. Cheia NASA vine din `.env`, nu din Key Vault. Procesarea mesajelor din `outbox` și notificările sunt planificate local (#30, #31), iar Functions, Service Bus și ACS Email sunt țintă Azure.
 
 Exemplu pentru NEO, în forma finală. Funcția rulează zilnic, iar celelalte surse au propriul program: cataloagele de eclipse se reîmprospătează lunar, iar CME de câteva ori pe zi.
 
@@ -503,6 +507,21 @@ Limitările sursei NeoWs din secțiunea 2 rămân valabile, pentru că jobul de 
 - `min_speed_km_s` (≥ 0, inclusiv) păstrează CME cu viteza cel puțin egală cu pragul. Viteza este cea din analiza reprezentativă. CME fără viteză apar doar când filtrul lipsește. O valoare negativă sau nenumerică dă 422.
 - Fiecare eveniment are câmpurile comune (`id`, `name`, `event_date`, `source`), toate coloanele din `cme_details` (`start_time`, `speed_km_s`, `half_angle_deg`, `cme_type`, `analysis_feature_code`, `analysis_submission_time`, `earth_impact`, `earth_arrival_time`, `earth_impact_model_completion_time`, `earth_impact_simulation_id`, `earth_impact_simulation_au`, `earth_impact_feature_code`) și `earth_impact_predicted` (secțiunea 2). Câmpurile necunoscute sunt `null`.
 - CME sunt ordonate după `start_time`, apoi după `id`. `total_events` numără CME din interval înainte de filtru, iar `matched_events` pe cele rămase după filtru.
+
+### 4.4 Emailurile
+
+> **Stadiu: parțial implementat.** Șabloanele și scrierea locală funcționează, dar nimic nu le apelează încă: notificările (#30), reamintirile (#31) și linkul semnat de dezabonare (#32) sunt planificate. Trimiterea reală, prin Azure Communication Services, este țintă Azure (#50).
+
+- **Interfața.** `EmailSender.send(message)` trimite un email sau ridică `EmailSendError`. Implementarea se alege cu `EMAIL_SENDER`. O valoare necunoscută produce o eroare la crearea sender-ului, iar API-ul pornește normal.
+- **Implementarea locală** scrie fiecare email ca fișier `.eml` standard, care poate fi deschis cu un client de email. Numele conține momentul UTC și un id unic, nu și adresa. Fișierul apare la calea finală abia după ce este scris complet. O oprire bruscă poate lăsa un fișier `.tmp`, care poate fi șters.
+- **Fișierele conțin adrese de email.** `.emails/` și `*.eml` sunt ignorate de Git. Adresa, linkul de dezabonare și conținutul nu apar în loguri.
+- **Destinatarul** trebuie să fie o singură adresă, fără nume și doar cu caractere ASCII. Un rând nou în adresă sau în subiect este refuzat, ca să nu se poată adăuga alte antete.
+- **Șabloanele** sunt șase, în engleză, doar text simplu: NEO, explozie solară și CME (la apariție), eclipsă solară, eclipsă lunară și ploaie de meteoriți (reamintire). Toate cer un link de dezabonare. O valoare lipsă apare ca `Unknown`. Două rânduri sunt omise când nu se aplică: durata, la eclipsele parțiale de Soare și la cele penumbrale de Lună, și sosirea estimată, la un CME fără impact prezis.
+- **Precizări incluse în text:**
+  - diametrul NEO este limita superioară a estimării;
+  - ora maximului unei eclipse este în TD, nu în UTC;
+  - maximul unei ploi de meteoriți este cel nominal prezis;
+  - impactul unui CME este o estimare WSA-ENLIL, nu o prognoză oficială, iar lipsa modelării nu exclude impactul.
 
 ## 5. Autentificare și autorizare
 
