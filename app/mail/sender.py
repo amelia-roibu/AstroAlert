@@ -27,7 +27,7 @@ class InvalidEmailError(EmailSendError):
 
 
 class EmailConfigurationError(Exception):
-    """EMAIL_SENDER or EMAIL_FROM is not valid."""
+    """The email settings are not valid, so no email can be sent."""
 
 
 def _require_one_line(value: str, name: str) -> None:
@@ -70,6 +70,9 @@ class OutgoingEmail:
 
 
 class EmailSender(Protocol):
+    def check(self) -> None:
+        """Raise EmailConfigurationError if no email can be sent at all."""
+
     def send(self, message: OutgoingEmail) -> None:
         """Send one email or raise EmailSendError."""
 
@@ -81,11 +84,21 @@ class LocalFileSender:
         self._directory = directory
         self._from = _address(sender_address, "sender address", display_name="AstroAlert")
 
+    def check(self) -> None:
+        # o scriere de proba: un folder inutilizabil ar face sa esueze fiecare email
+        # cu un nume de aceeasi lungime ca la trimitere, pentru limita lungimii caii
+        probe = self._temporary(self._directory / self._file_name(datetime.now(UTC)))
+        try:
+            self._directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            probe.touch(exist_ok=False)
+            probe.unlink()
+        except (OSError, ValueError) as error:
+            raise EmailConfigurationError(f"EMAIL_OUTPUT_DIR cannot be used ({type(error).__name__})") from error
+
     def send(self, message: OutgoingEmail) -> None:
         now = datetime.now(UTC)
         content = self._to_bytes(message, now)
-        # fara adresa destinatarului in nume
-        name = f"{now:%Y%m%dT%H%M%S%fZ}-{uuid4().hex}.eml"
+        name = self._file_name(now)
         try:
             # 0700 si pe Windows (vezi app/dev_identity/keys.py); un folder existent nu se schimba
             self._directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -111,10 +124,19 @@ class LocalFileSender:
             raise InvalidEmailError("The email could not be encoded") from None
 
     @staticmethod
+    def _file_name(now: datetime) -> str:
+        # fara adresa destinatarului
+        return f"{now:%Y%m%dT%H%M%S%fZ}-{uuid4().hex}.eml"
+
+    @staticmethod
+    def _temporary(path: Path) -> Path:
+        return path.with_name(f".{path.name}.tmp")
+
+    @staticmethod
     def _write(path: Path, content: bytes) -> None:
         # fisierul apare la calea finala abia dupa ce este scris complet; cel temporar este
         # in acelasi folder, pentru ca os.replace este atomic doar in acelasi sistem de fisiere
-        temporary = path.with_name(f".{path.name}.tmp")
+        temporary = LocalFileSender._temporary(path)
         try:
             with open(temporary, "xb") as file:
                 file.write(content)

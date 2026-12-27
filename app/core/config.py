@@ -39,6 +39,8 @@ DEV_IDENTITY_KEY_FILE = PROJECT_ROOT / ".dev-identity" / "signing-key.pem"
 EMAIL_SENDER = os.getenv("EMAIL_SENDER") or "local"
 EMAIL_OUTPUT_DIR = PROJECT_ROOT / (os.getenv("EMAIL_OUTPUT_DIR") or ".emails")
 EMAIL_FROM = os.getenv("EMAIL_FROM") or "alerts@astroalert.example"
+# adresa din linkul de dezabonare; tokenul semnat si pagina vin cu #32, pana atunci linkul nu functioneaza
+UNSUBSCRIBE_URL = os.getenv("UNSUBSCRIBE_URL") or "http://127.0.0.1:8000/unsubscribe"
 
 # DONKI (NASA CCMC) nu cere cheie API
 DONKI_BASE_URL = os.getenv("DONKI_BASE_URL", "https://ccmc.gsfc.nasa.gov/DONKI-API/get")

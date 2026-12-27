@@ -161,7 +161,7 @@ def update_subscription(subscription_id: SubscriptionId,
 def delete_subscription(subscription_id: SubscriptionId,
                         user: CurrentUser = Depends(get_current_user),
                         db: Session = Depends(get_db)):
-    """Delete the subscription permanently. To pause it, set `is_active` to false instead."""
+    """Delete the subscription and its notification history permanently. To pause it, set `is_active` to false instead."""
     try:
         service.delete_subscription(db, user.id, subscription_id)
     except service.SubscriptionNotFoundError:

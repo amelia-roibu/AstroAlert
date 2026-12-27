@@ -3,10 +3,10 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import func, select, true, update
+from sqlalchemy import delete, func, select, true, update
 from sqlalchemy.orm import Session
 
-from app.models import Subscription, User
+from app.models import Notification, Subscription, User
 from app.models.subscription import SubscriptionEventType
 from app.schemas.subscription import SubscriptionCreate, SubscriptionUpdate, subscription_rules
 
@@ -96,7 +96,11 @@ def update_subscription(db: Session, user_id: int, subscription_id: int, data: S
 
 def delete_subscription(db: Session, user_id: int, subscription_id: int) -> None:
     with _user_locked(db, user_id):
-        db.delete(_find(db, user_id, subscription_id))
+        subscription = _find(db, user_id, subscription_id)
+        # istoricul dispare odata cu abonamentul: SQLite poate refolosi id-ul, iar notificarile
+        # vechi ar opri emailurile abonamentului nou
+        db.execute(delete(Notification).where(Notification.subscription_id == subscription.id))
+        db.delete(subscription)
 
 
 def get_subscription(db: Session, user_id: int, subscription_id: int) -> Subscription:

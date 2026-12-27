@@ -1,5 +1,6 @@
 # worker-ul local: python -m app.worker
-# porneste importurile dupa program si preia cererile "requested" din ingestion_runs
+# porneste importurile dupa program, preia cererile "requested" din ingestion_runs
+# si trimite notificarile pentru evenimentele noi din outbox
 # (in Azure, rolul lui va fi preluat de Azure Functions)
 
 import logging
@@ -16,8 +17,10 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.database.connection import SessionLocal
 from app.jobs.registry import JOBS
+from app.mail.sender import create_email_sender
 from app.services.ingestion_runs import (SessionFactory, claim_requested_run, fail_run,
                                          has_successful_run_since, utc_now,)
+from app.services.notifications import process_outbox
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +112,14 @@ class Worker:
         if not self.recovered:
             self.recovered = True
             self.recover_missed_imports()
+        self.send_notifications()
+
+    def send_notifications(self) -> None:
+        # o eroare (de ex. EMAIL_FROM gresit) lasa mesajele neprocesate, pentru urmatoarea verificare
+        try:
+            process_outbox(self.session_factory, create_email_sender(), self.stopping.is_set)
+        except Exception:
+            logger.exception("The notifications could not be processed")
 
     def create_scheduler(self) -> BackgroundScheduler:
         # un singur fir de executie pentru toate sarcinile = cel mult un import activ

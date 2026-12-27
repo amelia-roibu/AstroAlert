@@ -39,7 +39,7 @@ def _utc(moment: datetime | None) -> str:
 
 def _email(recipient: str, subject: str, intro: str, facts: list[tuple[str, str]], notes: list[str],
            source: str, unsubscribe_url: str) -> OutgoingEmail:
-    _check_url(unsubscribe_url)
+    check_unsubscribe_url(unsubscribe_url)
     lines = [f"{name}: {value}" for name, value in [*facts, ("Source", source)]]
     footer = ("You receive this email because it matches one of your AstroAlert subscriptions.\n"
               f"Unsubscribe: {unsubscribe_url}")
@@ -47,7 +47,7 @@ def _email(recipient: str, subject: str, intro: str, facts: list[tuple[str, str]
     return OutgoingEmail(recipient=recipient, subject=subject, text=text)
 
 
-def _check_url(url: str) -> None:
+def check_unsubscribe_url(url: str) -> None:
     # mesajul nu contine linkul: tokenul din el permite dezabonarea
     try:
         parts = urlsplit(url) if isinstance(url, str) and url.isprintable() and " " not in url else None
