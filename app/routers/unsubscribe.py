@@ -76,7 +76,7 @@ def unsubscribe(data: UnsubscribeRequest, db: Session = Depends(get_db)):
     return UnsubscribeResponse()
 
 
-# pagina minima deschisa de link, pana la interfata web (#37)
+# pagina minima deschisa implicit de link: merge si fara interfata web, care are una proprie
 # deschiderea ei nu schimba nimic: unele programe de email deschid singure linkurile
 
 _STYLE = "body{font-family:sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem}button{font-size:1rem;padding:.5rem 1rem}"

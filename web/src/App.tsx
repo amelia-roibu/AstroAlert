@@ -3,12 +3,14 @@ import { useAuth } from "./auth";
 import { eventLists, eventPages } from "./events";
 import { EventsPage } from "./pages/EventsPage";
 import { HomePage } from "./pages/HomePage";
+import { ImportRunsPage } from "./pages/ImportRunsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NewSubscriptionPage } from "./pages/NewSubscriptionPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { SubscriptionPage } from "./pages/SubscriptionPage";
 import { SubscriptionsPage } from "./pages/SubscriptionsPage";
+import { UnsubscribePage } from "./pages/UnsubscribePage";
 import { RequireLogin } from "./RequireLogin";
 
 function Account() {
@@ -62,9 +64,12 @@ export function App() {
           ))}
         </nav>
         {session.status !== "anonymous" && (
-          <nav aria-label="Your alerts">
+          <nav aria-label="Your account">
             <NavLink to="/subscriptions">Subscriptions</NavLink>
             <NavLink to="/notifications">Notifications</NavLink>
+            {session.status === "ready" && session.me.roles.includes("Admin") && (
+              <NavLink to="/admin/runs">Import runs</NavLink>
+            )}
           </nav>
         )}
       </header>
@@ -122,6 +127,15 @@ export function App() {
               </RequireLogin>
             }
           />
+          <Route
+            path="/admin/runs"
+            element={
+              <RequireLogin role="Admin">
+                <ImportRunsPage />
+              </RequireLogin>
+            }
+          />
+          <Route path="/unsubscribe" element={<UnsubscribePage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

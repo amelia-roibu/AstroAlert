@@ -72,6 +72,8 @@ nav a[aria-current="page"] {
 }
 
 .filters {
+  display: grid;
+  gap: 1rem;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   align-items: end;
   max-width: none;
@@ -90,6 +92,7 @@ nav a[aria-current="page"] {
 
 .buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
@@ -171,4 +174,9 @@ dd {
 
 .actions {
   min-width: 14rem;
+}
+
+.message {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
