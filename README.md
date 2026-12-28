@@ -17,8 +17,8 @@ Platforma centralizează informații despre diferite fenomene astronomice. Utili
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), regulile de potrivire dintre evenimente și abonamente, șabloanele de email și scrierea lor ca fișiere `.eml`, notificările la apariție (procesarea mesajelor din `outbox`), reamintirile zilnice, testele |
-| **Planificat local** | linkul de dezabonare, istoricul notificărilor în API, logurile JSON, reîncercarea automată, interfața web |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), linkul semnat de dezabonare, regulile de potrivire dintre evenimente și abonamente, șabloanele de email și scrierea lor ca fișiere `.eml`, notificările la apariție (procesarea mesajelor din `outbox`), reamintirile zilnice, testele |
+| **Planificat local** | istoricul notificărilor în API, logurile JSON, reîncercarea automată, interfața web |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
 ## Pornire locală (Quick Start)
@@ -68,9 +68,16 @@ API-ul, joburile și Alembic citesc aceeași configurare din fișierul `.env`. V
 | `EMAIL_SENDER` | `local` | cum se trimit emailurile; deocamdată există doar `local`, care scrie fișiere `.eml` și nu trimite nimic în rețea |
 | `EMAIL_OUTPUT_DIR` | `.emails` în folderul proiectului | folderul fișierelor `.eml`; o cale relativă se calculează față de proiect |
 | `EMAIL_FROM` | `alerts@astroalert.example` | adresa expeditorului, fără nume |
-| `UNSUBSCRIBE_URL` | `http://127.0.0.1:8000/unsubscribe` | adresa din linkul de dezabonare; pagina și tokenul vin cu #32 |
+| `UNSUBSCRIBE_URL` | `http://127.0.0.1:8000/unsubscribe` | adresa paginii de dezabonare; portul trebuie să fie cel pe care rulează API-ul |
+| `UNSUBSCRIBE_SECRET` | goală | cheia secretă care semnează linkul de dezabonare, cel puțin 32 de caractere, aceeași pentru worker și API |
 | `APP_ENV` | goală | doar valoarea exactă `development` activează furnizorul local de identitate (pasul 5); nu se setează niciodată pe un server public |
 | `DEV_IDENTITY_PASSWORD` | goală | parola comună a utilizatorilor locali predefiniți; fără ea login-ul local răspunde `503` |
+
+**Emailurile au nevoie de `UNSUBSCRIBE_SECRET`.** Fără ea, worker-ul importă date, dar nu trimite niciun email, iar motivul apare în log la fiecare verificare la care există un mesaj deschis în `outbox` sau o reamintire de trimis. Mesajele din `outbox` așteaptă, dar pot expira între timp, iar reamintirile unei zile se pierd dacă valoarea nu este adăugată până la sfârșitul zilei UTC. Comanda de mai jos generează o valoare, care se scrie în `.env` pe linia `UNSUBSCRIBE_SECRET=`:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
 
 ### 3. Crearea bazei de date
 
@@ -172,7 +179,9 @@ Portul din adrese trebuie să fie cel pe care rulează API-ul. Dacă în termina
 | `DELETE /api/subscriptions/{id}` | îl șterge definitiv, împreună cu istoricul notificărilor lui; răspunde `204` |
 | `GET /api/admin/subscriptions` | doar `Admin`, doar citire: abonamentele tuturor, fără email; în plus, filtrul `user_id` |
 
-Exemplu de corp pentru `POST`: `{"event_type": "NEO", "hazardous_only": true, "max_distance_km": 1000000}`. Criteriile și regulile sunt în secțiunea 4.2.
+Dezabonarea din email nu cere autentificare: linkul deschide pagina `/unsubscribe`, iar butonul ei apelează `POST /api/unsubscribe` (secțiunea 4.4). API-ul trebuie să fie pornit.
+
+Exemplu de corp pentru `POST /api/subscriptions`: `{"event_type": "NEO", "hazardous_only": true, "max_distance_km": 1000000}`. Criteriile și regulile sunt în secțiunea 4.2.
 
 ### 6. Testele
 
@@ -456,7 +465,7 @@ Decizii de design:
   | procesul se oprește (sau baza dă eroare) după un eșec, înainte de salvarea stării | rămâne `pending` | pierdut, nu se retrimite |
   | evenimentul nu are detalii sau are un tip necunoscut | nu există rând, doar o eroare în log | nu se trimite |
 
-  Deci `pending` nu arată dacă emailul a plecat. O oprire nu blochează mesajul din `outbox`: la următoarea pornire, abonații rămași sunt notificați, iar mesajul se închide. O configurare greșită (`EMAIL_SENDER`, `EMAIL_FROM`, `EMAIL_OUTPUT_DIR`, `UNSUBSCRIBE_URL`) oprește trimiterea înainte de orice modificare, iar mesajele așteaptă corectarea ei; cele care depășesc între timp limitele de vechime se închid fără email. Un mesaj rămâne deschis pe termen nelimitat doar dacă evenimentul lui nu poate fi citit, de exemplu din cauza unor valori corupte manual în baza de date; eroarea apare în log la fiecare verificare, iar celelalte mesaje sunt procesate.
+  Deci `pending` nu arată dacă emailul a plecat. O oprire nu blochează mesajul din `outbox`: la următoarea pornire, abonații rămași sunt notificați, iar mesajul se închide. O configurare greșită (`EMAIL_SENDER`, `EMAIL_FROM`, `EMAIL_OUTPUT_DIR`, `UNSUBSCRIBE_URL`, `UNSUBSCRIBE_SECRET`) oprește trimiterea înainte de orice modificare, iar mesajele așteaptă corectarea ei; cele care depășesc între timp limitele de vechime se închid fără email. Un mesaj rămâne deschis pe termen nelimitat doar dacă evenimentul lui nu poate fi citit, de exemplu din cauza unor valori corupte manual în baza de date; eroarea apare în log la fiecare verificare, iar celelalte mesaje sunt procesate.
 
 ### 4.2 Crearea unui abonament (utilizator autentificat)
 
@@ -539,13 +548,20 @@ Limitările datelor NEO sunt în secțiunea 2.
 
 ### 4.4 Emailurile
 
-> **Stadiu: parțial implementat.** Emailurile la apariție și reamintirile sunt scrise local de worker. Linkul semnat de dezabonare (#32) este planificat; până atunci linkul din emailuri nu funcționează. Trimiterea reală, prin Azure Communication Services, este țintă Azure (#50).
+> **Stadiu: parțial implementat.** Emailurile la apariție și reamintirile sunt scrise local de worker, iar linkul de dezabonare funcționează. Trimiterea reală, prin Azure Communication Services, este țintă Azure (#50).
 
 - **Interfața.** `EmailSender.send(message)` trimite un email sau ridică `EmailSendError`. Implementarea se alege cu `EMAIL_SENDER`. O valoare necunoscută produce o eroare la crearea sender-ului, iar API-ul pornește normal.
-- **Implementarea locală** scrie fiecare email ca fișier `.eml` standard, care poate fi deschis cu un client de email. Numele conține momentul UTC și un id unic, nu și adresa. Fișierul apare la calea finală abia după ce este scris complet. O oprire bruscă poate lăsa un fișier `.tmp`, care poate fi șters.
+- **Implementarea locală** scrie fiecare email ca fișier `.eml` standard, care poate fi deschis cu un client de email. Într-un editor de text, linkul lung de dezabonare apare codificat și împărțit pe mai multe rânduri, deci nu poate fi copiat direct. Numele conține momentul UTC și un id unic, nu și adresa. Fișierul apare la calea finală abia după ce este scris complet. O oprire bruscă poate lăsa un fișier `.tmp`, care poate fi șters.
 - **Fișierele conțin adrese de email.** `.emails/` și `*.eml` sunt ignorate de Git. Adresa, linkul de dezabonare și conținutul nu apar în loguri.
 - **Destinatarul** trebuie să fie o singură adresă, fără nume și doar cu caractere ASCII. Un rând nou în adresă sau în subiect este refuzat, ca să nu se poată adăuga alte antete.
 - **Șabloanele** sunt șase, în engleză, doar text simplu: NEO, explozie solară și CME (la apariție), eclipsă solară, eclipsă lunară și ploaie de meteoriți (reamintire). Toate cer un link de dezabonare. O valoare lipsă apare ca `Unknown`. Două rânduri sunt omise când nu se aplică: durata, la eclipsele parțiale de Soare și la cele penumbrale de Lună, și sosirea estimată, la un CME fără impact prezis.
+- **Linkul de dezabonare** are forma `UNSUBSCRIBE_URL#token=...` și este diferit pentru fiecare abonament.
+  - Tokenul este un JWT semnat cu `UNSUBSCRIBE_SECRET` (HS256), valabil 90 de zile de la trimitere. Conține id-ul și momentul creării abonamentului, fără email. Este semnat, nu criptat.
+  - Partea de după `#` nu este trimisă serverului la deschiderea paginii, deci tokenul nu ajunge în logurile de acces.
+  - Deschiderea linkului nu schimbă nimic, pentru că unele programe de email deschid singure linkurile. Dezactivarea se face cu butonul din pagină, care are nevoie de JavaScript.
+  - Dezabonarea dezactivează abonamentul (`is_active = false`), nu îl șterge. Folosirea repetată și linkul unui abonament șters primesc același răspuns, `200`. Un token invalid primește `400`, unul expirat `410`, iar lipsa cheii `503`.
+  - Momentul creării este verificat pentru că SQLite poate refolosi id-ul unui abonament șters: un link vechi nu dezactivează abonamentul nou.
+  - Un abonament reactivat poate fi dezactivat din nou cu un link vechi, cât timp acesta este valabil. Oricine are emailul poate folosi linkul. Schimbarea cheii invalidează toate linkurile deja trimise.
 - **Precizări incluse în text:**
   - diametrul NEO este limita superioară a estimării;
   - ora maximului unei eclipse este în TD, nu în UTC;
@@ -594,12 +610,13 @@ Rolurile vor fi definite ca *App Roles* în Entra și vor ajunge în token în c
 | Propriul email și propriile roluri (`GET /api/me`) | ❌ | ✅ | ✅ | – | implementat local |
 | Creare / citire / modificare / ștergere abonamente **proprii** (`/api/subscriptions`) | ❌ | ✅ | ✅ | – | implementat local |
 | Abonamentele **altor** utilizatori (`GET /api/admin/subscriptions`) | ❌ | ❌ | ✅ citire | – | implementat local |
+| Dezactivarea unui abonament cu linkul din email (`GET /unsubscribe`, `POST /api/unsubscribe`) | ✅ cu token semnat *(rate limiting planificat, #38)* | ✅ | ✅ | – | implementat local |
 | Istoricul propriilor notificări (`GET /api/me/notifications`) | ❌ | ✅ | ✅ | – | planificat local (#33) |
 | Rulări de import, declanșare manuală (`/api/admin/ingestion/...`) | ❌ | ❌ | ✅ | – | implementat local |
 | Scriere evenimente în baza de date | ❌ | ❌ | ❌ | ✅ doar Function `ingest-*` | local: doar joburile; identitățile: țintă Azure |
 | Citire abonamente + scriere notificări | ❌ | ❌ | ❌ | ✅ doar Function `notifier` | implementat local, în worker; identitățile: țintă Azure |
 
-Reguli de autorizare (regulile 1 și 2 și limita de abonamente din regula 4 sunt implementate local, restul sunt planificate):
+Reguli de autorizare (regulile 1 și 2, iar din regula 4 limita de abonamente și linkul de dezabonare, sunt implementate local; restul sunt planificate):
 
 1. **Ownership.** Orice operație pe `/api/subscriptions/{id}` filtrează după `user_id` luat din token, niciodată din body sau din URL. Dacă abonamentul aparține altcuiva, răspunsul este `404 Not Found`, nu `403`, ca să nu se poată afla ce id-uri există. Regula este valabilă și pentru `Admin`, care vede abonamentele altora doar prin `GET /api/admin/subscriptions`.
 2. **Evenimentele sunt read-only prin API.** Niciun endpoint public nu modifică evenimentele astronomice. Ele sunt scrise doar de funcțiile de import.
@@ -610,7 +627,7 @@ Reguli de autorizare (regulile 1 și 2 și limita de abonamente din regula 4 sun
 4. **Limitări anti-abuz:**
    - cel mult 20 de abonamente active per utilizator *(implementat local)*;
    - emailurile se trimit doar la o adresă verificată; claim-ul `email` din token nu garantează acest lucru, deci metoda de verificare trebuie stabilită înainte de trimiterea emailurilor reale (#50);
-   - fiecare email conține un link de dezabonare cu token semnat și cu termen de expirare, care funcționează fără login;
+   - fiecare email conține un link de dezabonare cu token semnat și cu termen de expirare, care funcționează fără login *(implementat local, secțiunea 4.4)*;
    - rate limiting pe endpoint-urile anonime.
 
 ## 6. Observabilitate

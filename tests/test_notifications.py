@@ -15,6 +15,7 @@ from app.mail.sender import EmailSendError
 from app.models import AstronomicalEvent, Notification, OutboxMessage, User
 from app.services import persistence
 from app.services.notifications import OutboxResult, process_outbox
+from app.services.unsubscribe import read_token
 from app.worker import Worker
 from matching_helpers import FULL_CME, cme, eclipse, flare, neo
 from subscription_helpers import ANA, BEN, add, ana, api, engine, sqlite_timeout  # noqa: F401  fixtures
@@ -108,7 +109,10 @@ def test_a_new_event_is_emailed_to_its_subscriber(factory, appear, subscribe, sa
 
     email, = sender.sent
     assert (email.recipient, email.subject) == ("ana@example.com", subject)
-    assert "Unsubscribe: https://astroalert.example/unsubscribe\n" in email.text
+    link, token = email.text.split("Unsubscribe: ")[1].removesuffix("\n").split("#token=")
+    assert link == "https://astroalert.example/unsubscribe"
+    # linkul este al acestui abonament
+    assert read_token(token) == (subscription_id, BEFORE)
     assert saved() == [(subscription_id, event_id, "sent", NOW)]
     with factory() as db:
         assert db.scalar(select(OutboxMessage.processed_at)) == NOW
@@ -486,7 +490,8 @@ def test_the_worker_sends_the_notifications(factory, appear, subscribe, saved, m
 
 @pytest.mark.parametrize("name, value, logged", [("EMAIL_SENDER", "acs", "EMAIL_SENDER"),
                                                  ("EMAIL_FROM", "nobody", "EMAIL_FROM"),
-                                                 ("UNSUBSCRIBE_URL", "127.0.0.1:8000/unsubscribe", "unsubscribe_url")])
+                                                 ("UNSUBSCRIBE_URL", "127.0.0.1:8000/unsubscribe", "unsubscribe_url"),
+                                                 ("UNSUBSCRIBE_SECRET", None, "UNSUBSCRIBE_SECRET")])
 def test_a_wrong_email_configuration_keeps_the_messages(factory, appear, subscribe, saved, waiting, monkeypatch,
                                                         caplog, name, value, logged):
     # altfel toate alertele ar ramane failed, deci pierdute si dupa corectarea valorii
@@ -498,6 +503,16 @@ def test_a_wrong_email_configuration_keeps_the_messages(factory, appear, subscri
 
     assert (saved(), waiting()) == ([], 1)
     assert logged in caplog.text
+    # mesajul se repeta la 30 s, deci fara traceback
+    assert "Traceback" not in caplog.text
+
+
+def test_a_missing_secret_is_not_reported_when_there_is_nothing_to_send(factory, monkeypatch, caplog):
+    monkeypatch.setattr(config, "UNSUBSCRIBE_SECRET", None)
+
+    Worker(factory).send_notifications()
+
+    assert caplog.text == ""
 
 
 def test_no_message_is_started_after_stopping(factory, appear, subscribe, waiting):

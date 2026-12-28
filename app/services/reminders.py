@@ -9,10 +9,8 @@ from sqlalchemy import select, true
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core import config
 from app.mail.sender import EmailSender, OutgoingEmail
-from app.mail.templates import (check_unsubscribe_url, lunar_eclipse_reminder, meteor_shower_reminder,
-                                solar_eclipse_reminder)
+from app.mail.templates import lunar_eclipse_reminder, meteor_shower_reminder, solar_eclipse_reminder
 from app.models import AstronomicalEvent, Subscription, User
 from app.models.subscription import SubscriptionTrigger
 from app.schemas.eclipse import EclipseEvent
@@ -21,6 +19,7 @@ from app.services.ingestion_runs import SessionFactory
 from app.services.matching import find_matching_subscriptions
 from app.services.notifications import SendResult, notify
 from app.services.persistence import get_event_from_db
+from app.services.unsubscribe import check_unsubscribe_configuration
 
 logger = logging.getLogger(__name__)
 
@@ -39,13 +38,13 @@ def send_reminders(session_factory: SessionFactory, sender: EmailSender, today: 
                    should_stop: Callable[[], bool] = lambda: False) -> SendResult:
     # today = ziua UTC; se numara zile calendaristice pana la data canonica a evenimentului (start_date)
     # pentru eclipse ea este data TD, cu aproximativ un minut inaintea UTC
-    check_unsubscribe_url(config.UNSUBSCRIBE_URL)
     result = SendResult()
     with session_factory() as db:
         events = _due_events(db, today)
     if not events:
         return result
     # inainte de orice modificare: un email esuat nu se reincearca
+    check_unsubscribe_configuration()
     sender.check()
     try:
         for event_id, days_before in events:
@@ -89,9 +88,10 @@ def _remind(db: Session, event_id: int, days_before: int, sender: EmailSender, r
     for subscription_id, user_id in recipients:
         # doar abonamentele cu acest interval; recitit inainte de fiecare email, ca in notifications.py,
         # pentru ca abonamentul se poate schimba intre timp
-        recipient = db.execute(select(User.email).join(Subscription, Subscription.user_id == User.id)
+        recipient = db.execute(select(User.email, Subscription.created_at).join(Subscription, Subscription.user_id == User.id)
                                .where(Subscription.id == subscription_id, User.id == user_id,
                                       Subscription.is_active == true(),
                                       Subscription.remind_days_before == days_before)).one_or_none()
         if recipient is not None:
-            notify(db, subscription_id, event_id, recipient.email, event, reminder_email, sender, result)
+            notify(db, subscription_id, recipient.created_at, event_id, recipient.email, event,
+                   reminder_email, sender, result)

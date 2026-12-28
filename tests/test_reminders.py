@@ -18,6 +18,7 @@ from app.services.meteor_dataset import load_meteor_dataset
 from app.services.meteor_showers import generate_occurrences, to_meteor_shower_event
 from app.services.notifications import SendResult
 from app.services.reminders import send_reminders
+from app.services.unsubscribe import read_token
 from app.worker import Worker
 from matching_helpers import eclipse, neo, shower
 from subscription_helpers import ANA, BEN, add, ana, api, engine, sqlite_timeout  # noqa: F401  fixtures
@@ -85,13 +86,18 @@ def saved(factory):
     (SHOWER, "METEOR_SHOWER", "Reminder: Shower 1 2026 meteor shower, maximum on 2027-02-06")])
 def test_a_reminder_is_sent(factory, save, subscribe, saved, monkeypatch, item, event_type, subject):
     monkeypatch.setattr(config, "UNSUBSCRIBE_URL", "https://astroalert.example/unsubscribe")
-    subscription_id, (event_id,), sender = subscribe(event_type=event_type), save(item), FakeSender()
+    created = datetime(2026, 12, 1, 10)
+    subscription_id = subscribe(event_type=event_type, created_at=created)
+    (event_id,), sender = save(item), FakeSender()
 
     assert send_reminders(factory, sender, WEEK_BEFORE) == SendResult(sent=1)
 
     email, = sender.sent
     assert (email.recipient, email.subject) == ("ana@example.com", subject)
-    assert "Unsubscribe: https://astroalert.example/unsubscribe\n" in email.text
+    link, token = email.text.split("Unsubscribe: ")[1].removesuffix("\n").split("#token=")
+    assert link == "https://astroalert.example/unsubscribe"
+    # linkul este al acestui abonament
+    assert read_token(token) == (subscription_id, created)
     assert saved() == [(subscription_id, event_id, "sent")]
     with factory() as db:
         assert db.scalar(select(Notification.sent_at)) is not None
@@ -389,7 +395,8 @@ def test_a_worker_started_late_in_the_day_still_sends(worker, clock, save, subsc
 
 
 @pytest.mark.parametrize("name, value", [("EMAIL_SENDER", "acs"), ("EMAIL_FROM", "nobody"),
-                                         ("UNSUBSCRIBE_URL", "127.0.0.1:8000/unsubscribe")])
+                                         ("UNSUBSCRIBE_URL", "127.0.0.1:8000/unsubscribe"),
+                                         ("UNSUBSCRIBE_SECRET", None)])
 def test_a_wrong_configuration_is_tried_again_the_same_day(worker, clock, save, subscribe, saved, monkeypatch,
                                                            caplog, name, value):
     subscribe()
@@ -400,10 +407,21 @@ def test_a_wrong_configuration_is_tried_again_the_same_day(worker, clock, save, 
         worker.poll()
     assert saved() == []
     assert "The reminders could not be sent" in caplog.text
+    assert "Traceback" not in caplog.text
 
     worker.poll()
 
     assert [row[2] for row in saved()] == ["sent"]
+
+
+def test_a_missing_secret_is_not_reported_when_nothing_is_due(worker, clock, subscribe, monkeypatch, caplog):
+    monkeypatch.setattr(config, "UNSUBSCRIBE_SECRET", None)
+    subscribe()
+    clock(2027, 1, 30, 9)
+
+    worker.poll()
+
+    assert caplog.text == ""
 
 
 def test_an_unusable_email_folder_marks_nothing_as_failed(worker, clock, save, subscribe, saved, monkeypatch, tmp_path):
