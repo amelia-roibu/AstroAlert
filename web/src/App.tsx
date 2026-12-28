@@ -1,18 +1,25 @@
-import { Link, NavLink, Route, Routes } from "react-router-dom";
+import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth";
 import { eventLists, eventPages } from "./events";
 import { EventsPage } from "./pages/EventsPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { NewSubscriptionPage } from "./pages/NewSubscriptionPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { NotificationsPage } from "./pages/NotificationsPage";
+import { SubscriptionPage } from "./pages/SubscriptionPage";
+import { SubscriptionsPage } from "./pages/SubscriptionsPage";
+import { RequireLogin } from "./RequireLogin";
 
 function Account() {
   const { session, logout, retry } = useAuth();
+  const { pathname } = useLocation();
   if (session.status === "anonymous") {
     return (
       <div className="account">
         {session.notice && <span role="alert">{session.notice}</span>}
-        <Link to="/login">Log in</Link>
+        {/* pe pagina de login, linkul ar pierde adresa la care se revine */}
+        {pathname !== "/login" && <Link to="/login">Log in</Link>}
       </div>
     );
   }
@@ -39,6 +46,7 @@ function Account() {
 }
 
 export function App() {
+  const { session } = useAuth();
   return (
     <>
       <header>
@@ -53,6 +61,12 @@ export function App() {
             </NavLink>
           ))}
         </nav>
+        {session.status !== "anonymous" && (
+          <nav aria-label="Your alerts">
+            <NavLink to="/subscriptions">Subscriptions</NavLink>
+            <NavLink to="/notifications">Notifications</NavLink>
+          </nav>
+        )}
       </header>
       <main>
         <Routes>
@@ -76,6 +90,38 @@ export function App() {
             element={<EventsPage key="flares" list={eventLists.solarFlares} />}
           />
           <Route path={eventLists.cmes.path} element={<EventsPage key="cmes" list={eventLists.cmes} />} />
+          <Route
+            path="/subscriptions"
+            element={
+              <RequireLogin>
+                <SubscriptionsPage />
+              </RequireLogin>
+            }
+          />
+          <Route
+            path="/subscriptions/new"
+            element={
+              <RequireLogin>
+                <NewSubscriptionPage />
+              </RequireLogin>
+            }
+          />
+          <Route
+            path="/subscriptions/:id"
+            element={
+              <RequireLogin>
+                <SubscriptionPage />
+              </RequireLogin>
+            }
+          />
+          <Route
+            path="/notifications"
+            element={
+              <RequireLogin>
+                <NotificationsPage />
+              </RequireLogin>
+            }
+          />
           <Route path="/login" element={<LoginPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

@@ -93,14 +93,67 @@ export interface EventListResponse<E> {
   events: E[];
 }
 
+export type SubscriptionType = "NEO" | "ECLIPSE" | "METEOR_SHOWER" | "SOLAR_FLARE" | "CME";
+
+/** Criteria that are not set, or do not apply to the event type, are null. */
+export interface Subscription {
+  id: number;
+  event_type: SubscriptionType;
+  trigger: "on_appearance" | "reminder";
+  remind_days_before: number | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  hazardous_only: boolean | null;
+  max_distance_km: number | null;
+  min_diameter_km: number | null;
+  eclipse_type: "solar" | "lunar" | null;
+  eclipse_subtype: string | null;
+  visibility_region: string | null;
+  min_magnitude: number | null;
+  min_zhr: number | null;
+  min_flare_class: string | null;
+  min_cme_speed_km_s: number | null;
+}
+
+/** Values sent for the criteria and for the other fields of a subscription, by API name. */
+export type SubscriptionFields = Record<string, string | number | boolean | null>;
+
+export interface SubscriptionListResponse {
+  total_subscriptions: number;
+  subscriptions: Subscription[];
+}
+
+export interface MatchingEventsResponse<E> {
+  total_events: number;
+  events: E[];
+}
+
+export interface Notification {
+  id: number;
+  subscription_id: number;
+  status: "pending" | "sent" | "failed";
+  created_at: string;
+  sent_at: string | null;
+  event: { event_type: string; name: string; event_date: string };
+}
+
+export interface NotificationListResponse {
+  total_notifications: number;
+  notifications: Notification[];
+}
+
 /** status is null when no answer could be read: the API is stopped or the browser blocked the answer. */
 export class ApiError extends Error {
   readonly status: number | null;
+  /** Validation messages by field name; empty for the other errors. */
+  readonly fields: ReadonlyMap<string, string>;
 
-  constructor(status: number | null, message: string) {
+  constructor(status: number | null, message: string, fields: ReadonlyMap<string, string> = new Map()) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.fields = fields;
   }
 }
 
@@ -111,23 +164,27 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
-/** One entry of FastAPI's validation errors: {"loc": ["query", "year"], "msg": "..."}. */
-function validationProblem(item: unknown): string | null {
-  if (typeof item !== "object" || item === null || !("loc" in item) || !("msg" in item)) return null;
-  const field = Array.isArray(item.loc) ? item.loc.at(-1) : null;
-  return `${String(field).replaceAll("_", " ")}: ${String(item.msg)}.`;
+/** FastAPI's validation errors, [{"loc": ["query", "year"], "msg": "..."}], as messages by field name. */
+function validationProblems(detail: unknown[]): Map<string, string> {
+  const problems = new Map<string, string>();
+  for (const item of detail) {
+    if (typeof item !== "object" || item === null || !("loc" in item) || !("msg" in item)) continue;
+    const field = String(Array.isArray(item.loc) ? item.loc.at(-1) : null);
+    if (!problems.has(field)) problems.set(field, `${String(item.msg)}.`);
+  }
+  return problems;
 }
 
-function errorMessage(status: number, body: unknown): string {
+function apiError(status: number, body: unknown): ApiError {
   // mesajele API-ului sunt in "detail"; la validare (422) acesta poate fi o lista
   const detail = typeof body === "object" && body !== null && "detail" in body ? body.detail : null;
-  if (typeof detail === "string") return detail;
-  if (status === 422 && Array.isArray(detail)) {
-    const problems = detail.map(validationProblem).filter((problem) => problem !== null);
-    if (problems.length > 0) return problems.join(" ");
+  if (typeof detail === "string") return new ApiError(status, detail);
+  if (status === 422) {
+    const fields = validationProblems(Array.isArray(detail) ? detail : []);
+    const message = [...fields].map(([field, problem]) => `${field.replaceAll("_", " ")}: ${problem}`).join(" ");
+    return new ApiError(status, message || "The API did not accept the values that were sent.", fields);
   }
-  if (status === 422) return "The API did not accept the values that were sent.";
-  return `The API answered with an error (${status}).`;
+  return new ApiError(status, `The API answered with an error (${status}).`);
 }
 
 async function request<T>(path: string, { method = "GET", token, body, signal }: RequestOptions = {}): Promise<T> {
@@ -160,7 +217,7 @@ async function request<T>(path: string, { method = "GET", token, body, signal }:
   } catch {
     if (response.ok) throw unexpectedAnswer();
   }
-  if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, data));
+  if (!response.ok) throw apiError(response.status, data);
   return data as T;
 }
 
@@ -202,5 +259,79 @@ export async function getEvents<E>(
   const query = filters.toString();
   const answer = await request<EventListResponse<E> | null>(query ? `${path}?${query}` : path, { signal });
   if (!Array.isArray(answer?.events)) throw unexpectedAnswer();
+  return answer;
+}
+
+const SUBSCRIPTIONS = "/api/subscriptions";
+
+function page(limit: number, offset: number): string {
+  return `?limit=${limit}&offset=${offset}`;
+}
+
+function checkSubscription(answer: Subscription | null): Subscription {
+  if (typeof answer?.id !== "number") throw unexpectedAnswer();
+  return answer;
+}
+
+export async function getSubscriptions(
+  token: string,
+  limit: number,
+  offset: number,
+  signal?: AbortSignal,
+): Promise<SubscriptionListResponse> {
+  const path = SUBSCRIPTIONS + page(limit, offset);
+  const answer = await request<SubscriptionListResponse | null>(path, { token, signal });
+  if (!Array.isArray(answer?.subscriptions)) throw unexpectedAnswer();
+  return answer;
+}
+
+export async function getSubscription(token: string, id: string, signal?: AbortSignal): Promise<Subscription> {
+  const path = `${SUBSCRIPTIONS}/${encodeURIComponent(id)}`;
+  return checkSubscription(await request<Subscription | null>(path, { token, signal }));
+}
+
+export async function createSubscription(token: string, fields: SubscriptionFields): Promise<Subscription> {
+  return checkSubscription(
+    await request<Subscription | null>(SUBSCRIPTIONS, { method: "POST", token, body: fields }),
+  );
+}
+
+/** Only the sent fields change; null clears a criterion. */
+export async function updateSubscription(
+  token: string,
+  id: number,
+  changes: SubscriptionFields,
+): Promise<Subscription> {
+  return checkSubscription(
+    await request<Subscription | null>(`${SUBSCRIPTIONS}/${id}`, { method: "PATCH", token, body: changes }),
+  );
+}
+
+export async function deleteSubscription(token: string, id: number): Promise<void> {
+  await request<null>(`${SUBSCRIPTIONS}/${id}`, { method: "DELETE", token });
+}
+
+export async function getMatchingEvents<E>(
+  token: string,
+  id: number,
+  limit: number,
+  offset: number,
+  signal?: AbortSignal,
+): Promise<MatchingEventsResponse<E>> {
+  const path = `${SUBSCRIPTIONS}/${id}/matching-events${page(limit, offset)}`;
+  const answer = await request<MatchingEventsResponse<E> | null>(path, { token, signal });
+  if (!Array.isArray(answer?.events)) throw unexpectedAnswer();
+  return answer;
+}
+
+export async function getNotifications(
+  token: string,
+  limit: number,
+  offset: number,
+  signal?: AbortSignal,
+): Promise<NotificationListResponse> {
+  const path = `/api/me/notifications${page(limit, offset)}`;
+  const answer = await request<NotificationListResponse | null>(path, { token, signal });
+  if (!Array.isArray(answer?.notifications)) throw unexpectedAnswer();
   return answer;
 }

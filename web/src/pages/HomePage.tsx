@@ -13,6 +13,9 @@ export function HomePage() {
           </li>
         ))}
       </ul>
+      <p>
+        <Link to="/subscriptions">Subscriptions</Link>: emails about the events that interest you. They need a login.
+      </p>
     </>
   );
 }

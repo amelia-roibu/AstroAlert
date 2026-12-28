@@ -16,7 +16,11 @@ interface Auth {
   login: (username: string, password: string) => Promise<void>;
   logout: () => void;
   retry: () => void;
+  /** Runs a request with the token of the session. If the API refuses the token, the session ends. */
+  withToken: <T>(send: (token: string) => Promise<T>) => Promise<T>;
 }
+
+const EXPIRED: Session = { status: "anonymous", notice: "Your session is no longer valid. Log in again." };
 
 const AuthContext = createContext<Auth | null>(null);
 
@@ -43,7 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === 401) {
           sessionStorage.removeItem(TOKEN_KEY);
-          setSession({ status: "anonymous", notice: "Your session is no longer valid. Log in again." });
+          setSession(EXPIRED);
         } else {
           const message = error instanceof Error ? error.message : "Unexpected error.";
           setSession({ status: "failed", token: loadingToken, message });
@@ -71,7 +75,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession((current) => (current.status === "failed" ? { status: "loading", token: current.token } : current));
   }, []);
 
-  const auth = useMemo(() => ({ session, login, logout, retry }), [session, login, logout, retry]);
+  const readyToken = session.status === "ready" ? session.token : null;
+  const withToken = useCallback(
+    async <T,>(send: (token: string) => Promise<T>): Promise<T> => {
+      if (readyToken === null) throw new Error("You are not logged in.");
+      try {
+        return await send(readyToken);
+      } catch (error) {
+        // un raspuns intarziat al unei sesiuni mai vechi nu o inchide pe cea noua
+        const isCurrent = sessionStorage.getItem(TOKEN_KEY) === readyToken;
+        if (error instanceof ApiError && error.status === 401 && isCurrent) {
+          sessionStorage.removeItem(TOKEN_KEY);
+          setSession(EXPIRED);
+        }
+        throw error;
+      }
+    },
+    [readyToken],
+  );
+
+  const auth = useMemo(
+    () => ({ session, login, logout, retry, withToken }),
+    [session, login, logout, retry, withToken],
+  );
   return <AuthContext value={auth}>{children}</AuthContext>;
 }
 
