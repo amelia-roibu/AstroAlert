@@ -17,8 +17,8 @@ Platforma centralizează informații despre diferite fenomene astronomice. Utili
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), linkul semnat de dezabonare, regulile de potrivire dintre evenimente și abonamente, șabloanele de email și scrierea lor ca fișiere `.eml`, notificările la apariție (procesarea mesajelor din `outbox`), reamintirile zilnice, istoricul notificărilor (`GET /api/me/notifications`), evenimentele viitoare potrivite unui abonament, interfața web cu login și paginile de evenimente, abonamente și notificări (`web/`), testele |
-| **Planificat local** | logurile JSON, reîncercarea automată, restul paginilor interfeței web (administrare, dezabonare) |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), linkul semnat de dezabonare, regulile de potrivire dintre evenimente și abonamente, șabloanele de email și scrierea lor ca fișiere `.eml`, notificările la apariție (procesarea mesajelor din `outbox`), reamintirile zilnice, istoricul notificărilor (`GET /api/me/notifications`), evenimentele viitoare potrivite unui abonament, interfața web cu login și paginile de evenimente, abonamente, notificări, administrare și dezabonare (`web/`), testele |
+| **Planificat local** | logurile JSON, reîncercarea automată |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
 ## Pornire locală (Quick Start)
@@ -69,7 +69,7 @@ API-ul, joburile și Alembic citesc aceeași configurare din fișierul `.env`. V
 | `EMAIL_SENDER` | `local` | cum se trimit emailurile; deocamdată există doar `local`, care scrie fișiere `.eml` și nu trimite nimic în rețea |
 | `EMAIL_OUTPUT_DIR` | `.emails` în folderul proiectului | folderul fișierelor `.eml`; o cale relativă se calculează față de proiect |
 | `EMAIL_FROM` | `alerts@astroalert.example` | adresa expeditorului, fără nume |
-| `UNSUBSCRIBE_URL` | `http://127.0.0.1:8000/unsubscribe` | adresa paginii de dezabonare; portul trebuie să fie cel pe care rulează API-ul |
+| `UNSUBSCRIBE_URL` | `http://127.0.0.1:8000/unsubscribe` | adresa paginii de dezabonare; implicit pagina simplă a API-ului, pe portul lui. Pentru pagina din interfața web: `http://127.0.0.1:5173/unsubscribe` (pasul 7) |
 | `UNSUBSCRIBE_SECRET` | goală | cheia secretă care semnează linkul de dezabonare, cel puțin 32 de caractere, aceeași pentru worker și API |
 | `APP_ENV` | goală | doar valoarea exactă `development` activează furnizorul local de identitate (pasul 5); nu se setează niciodată pe un server public |
 | `DEV_IDENTITY_PASSWORD` | goală | parola comună a utilizatorilor locali predefiniți; fără ea login-ul local răspunde `503` |
@@ -223,7 +223,7 @@ O încălcare intenționată se justifică în `tools/verification/integrity_exc
 
 ### 7. Interfața web
 
-Interfața din `web/` este o aplicație separată, care apelează API-ul din browser. Are login și câte o pagină pentru fiecare tip de eveniment, care nu cere login. După login apar paginile de abonamente și notificări. Paginile de administrare și de dezabonare sunt planificate (#37). Are nevoie de [Node.js](https://nodejs.org/) 22.12 sau mai nou (ori 20.19+ din seria 20).
+Interfața din `web/` este o aplicație separată, care apelează API-ul din browser. Are login și câte o pagină pentru fiecare tip de eveniment, care nu cere login. După login apar paginile de abonamente și notificări. Adminul are în plus pagina importurilor, iar pagina de dezabonare nu cere login. Are nevoie de [Node.js](https://nodejs.org/) 22.12 sau mai nou (ori 20.19+ din seria 20).
 
 1. În `.env`-ul API-ului, adaugă adresa interfeței, apoi repornește API-ul:
 
@@ -255,6 +255,8 @@ Interfața din `web/` este o aplicație separată, care apelează API-ul din bro
   - Pagina unui abonament arată evenimentele viitoare potrivite, imediat după creare și oricând după aceea. Pentru explozii solare și CME lista este de obicei goală, pentru că NASA le publică după ce au început.
   - Ștergerea unui abonament îi șterge și notificările, deci cere o confirmare.
   - Dacă sesiunea expiră, pagina cere din nou login-ul și apoi revine unde era. Ce era scris într-un formular nesalvat se pierde.
+- **Pagina importurilor** (`/admin/runs`) apare doar pentru rolul `Admin`. Arată rulările și erorile lor și poate cere un import. Cererea este doar înregistrată: o execută worker-ul, când este pornit. Cât timp lista afișată are o rulare în așteptare sau în curs, se actualizează singură la 5 secunde.
+- **Pagina de dezabonare** (`/unsubscribe`) dezactivează abonamentul din link doar după apăsarea butonului. Linkurile din emailuri duc implicit la pagina simplă a API-ului, care merge și fără interfața web. Pentru pagina din interfață, setează `UNSUBSCRIBE_URL=http://127.0.0.1:5173/unsubscribe` și repornește worker-ul. Linkurile trimise deja rămân valabile.
 - **Rolurile afișate sunt doar informative.** Accesul este decis de API la fiecare cerere.
 - `npm run build` verifică tipurile și creează versiunea finală în `web/dist/`. Rulează și în CI. Interfața nu are teste automate; paginile se verifică manual.
 
@@ -413,7 +415,7 @@ Tabele adăugate modelului inițial. Toate sunt implementate: `ingestion_runs`, 
 
 ### 3.3 Decizii pentru etapa locală
 
-> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox`, validarea token-urilor JWT, furnizorul local de identitate, abonamentele, potrivirea lor cu evenimentele, emailurile scrise local, notificările la apariție și reamintirile. Din interfața web funcționează login-ul și paginile de evenimente, abonamente și notificări; celelalte pagini sunt planificate local.
+> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox`, validarea token-urilor JWT, furnizorul local de identitate, abonamentele, potrivirea lor cu evenimentele, emailurile scrise local, notificările la apariție și reamintirile. Din interfața web funcționează login-ul și paginile de evenimente, abonamente, notificări, administrare și dezabonare.
 
 - **Fiecare serviciu Azure va sta în spatele unei interfețe mici, cu o implementare locală**, înlocuită de cea Azure în etapa finală:
 
@@ -450,7 +452,7 @@ Tabele adăugate modelului inițial. Toate sunt implementate: `ingestion_runs`, 
   - eclipsele și ploile de meteoriți acceptă anii 2011–2050;
   - `GET /api/solar-flares` și `GET /api/cmes` primesc un interval de date între 2010-01-01 și 2100-12-31 (secțiunea 4.3);
   - răspunsurile păstrează formatul `total_events` / `matched_events` / `events`.
-- **Interfața web** *(implementate local: login-ul și paginile de evenimente, abonamente și notificări; celelalte sunt planificate, #37)* este minimală, în `web/` (React + Vite + TypeScript). În Azure va fi găzduită în Static Web Apps. Interfața și emailurile sunt în engleză.
+- **Interfața web** *(implementată local)* este minimală, în `web/` (React + Vite + TypeScript). În Azure va fi găzduită în Static Web Apps. Interfața și emailurile sunt în engleză.
 
 ## 4. Fluxuri principale de date
 

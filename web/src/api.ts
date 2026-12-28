@@ -143,6 +143,32 @@ export interface NotificationListResponse {
   notifications: Notification[];
 }
 
+/** Same names as in the API (app/core/sources.py). */
+export const IMPORT_SOURCES = ["neo", "eclipses", "meteor-showers", "solar-flares", "cmes"];
+export const RUN_STATUSES = ["requested", "running", "succeeded", "failed"];
+
+export interface ImportRun {
+  id: number;
+  source: string;
+  status: string;
+  requested_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  records_fetched: number | null;
+  records_inserted: number | null;
+  records_updated: number | null;
+  error_type: string | null;
+}
+
+export interface ImportRunDetails extends ImportRun {
+  error_message: string | null;
+}
+
+export interface ImportRunListResponse {
+  total_runs: number;
+  runs: ImportRun[];
+}
+
 /** status is null when no answer could be read: the API is stopped or the browser blocked the answer. */
 export class ApiError extends Error {
   readonly status: number | null;
@@ -334,4 +360,43 @@ export async function getNotifications(
   const answer = await request<NotificationListResponse | null>(path, { token, signal });
   if (!Array.isArray(answer?.notifications)) throw unexpectedAnswer();
   return answer;
+}
+
+const IMPORTS = "/api/admin/ingestion";
+
+export async function getImportRuns(
+  token: string,
+  filters: { source: string | null; status: string | null },
+  limit: number,
+  offset: number,
+  signal?: AbortSignal,
+): Promise<ImportRunListResponse> {
+  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (filters.source !== null) query.set("source", filters.source);
+  if (filters.status !== null) query.set("status", filters.status);
+  const answer = await request<ImportRunListResponse | null>(`${IMPORTS}/runs?${query}`, { token, signal });
+  if (!Array.isArray(answer?.runs)) throw unexpectedAnswer();
+  return answer;
+}
+
+export async function getImportRun(token: string, id: number, signal?: AbortSignal): Promise<ImportRunDetails> {
+  const answer = await request<ImportRunDetails | null>(`${IMPORTS}/runs/${id}`, { token, signal });
+  if (typeof answer?.id !== "number") throw unexpectedAnswer();
+  return answer;
+}
+
+/** Only records the request; the worker runs the import. */
+export async function requestImport(token: string, source: string): Promise<ImportRun> {
+  const answer = await request<ImportRun | null>(`${IMPORTS}/${source}/run`, { method: "POST", token });
+  if (typeof answer?.id !== "number") throw unexpectedAnswer();
+  return answer;
+}
+
+/** The token from the email link takes the place of the login. Repeating the request is harmless. */
+export async function unsubscribe(emailToken: string): Promise<void> {
+  const answer = await request<{ status?: unknown } | null>("/api/unsubscribe", {
+    method: "POST",
+    body: { token: emailToken },
+  });
+  if (answer?.status !== "unsubscribed") throw unexpectedAnswer();
 }
