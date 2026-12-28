@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 
 export function LoginPage() {
   const { session, login } = useAuth();
+  // pagina care a cerut login-ul (RequireLogin)
+  const from: unknown = useLocation().state?.from;
   const [username, setUsername] = useState("user");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
-  if (session.status !== "anonymous") return <Navigate to="/" replace />;
+  if (session.status !== "anonymous") return <Navigate to={typeof from === "string" ? from : "/"} replace />;
 
   async function submit(event: FormEvent) {
     event.preventDefault();

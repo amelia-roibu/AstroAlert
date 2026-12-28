@@ -19,13 +19,9 @@ export interface Filter {
 
 export type Fact = [label: string, value: ReactNode];
 
-export interface EventList<E> {
-  /** Address of the page. */
-  path: string;
+/** How the events of a list are shown. */
+export interface EventView<E> {
   title: string;
-  intro: string;
-  apiPath: string;
-  filters: Filter[];
   eventId: (event: E) => string;
   name: (event: E) => string;
   columns: { label: string; value: (event: E) => ReactNode }[];
@@ -33,8 +29,18 @@ export interface EventList<E> {
   notes: string[];
 }
 
+/** A public list, with its own page. */
+export interface EventList<E> extends EventView<E> {
+  /** Address of the page. */
+  path: string;
+  intro: string;
+  apiPath: string;
+  filters: Filter[];
+}
+
 const UNKNOWN = "Unknown";
-const DONKI_NOTE = 
+const SOLAR_MAGNITUDE = "Eclipse magnitude";
+const DONKI_NOTE =
   "NASA DONKI is a research database. Official space weather forecasts come from the " +
   "NOAA Space Weather Prediction Center: https://www.swpc.noaa.gov";
 
@@ -50,7 +56,7 @@ function rounded(value: number | null, unit: string): string {
 }
 
 /** Local time of the browser, with UTC next to it. */
-function Moment({ value }: { value: string | null }) {
+export function Moment({ value }: { value: string | null }) {
   if (value === null) return UNKNOWN;
   return (
     <span className="moment">
@@ -287,11 +293,23 @@ const cmes: EventList<CmeEvent> = {
 
 export const eventLists = {
   neo,
-  solarEclipses: eclipses("solar", ["total", "annular", "hybrid", "partial"], "Eclipse magnitude", solarDuration),
+  solarEclipses: eclipses("solar", ["total", "annular", "hybrid", "partial"], SOLAR_MAGNITUDE, solarDuration),
   lunarEclipses: eclipses("lunar", ["total", "partial", "penumbral"], "Umbral magnitude", lunarDuration),
   meteorShowers,
   solarFlares,
   cmes,
+};
+
+/** Both kinds of eclipses in one list: a subscription can cover both. */
+export const anyEclipse: EventView<EclipseEvent> = {
+  ...eventLists.solarEclipses,
+  title: "Eclipses",
+  columns: eventLists.solarEclipses.columns.map((column) =>
+    column.label === SOLAR_MAGNITUDE ? { ...column, label: "Magnitude (umbral for lunar eclipses)" } : column,
+  ),
+  details: (event) =>
+    (event.eclipse_type === "lunar" ? eventLists.lunarEclipses : eventLists.solarEclipses).details(event),
+  notes: eventLists.solarEclipses.notes.slice(0, 1),
 };
 
 /** For the menu and the home page. */

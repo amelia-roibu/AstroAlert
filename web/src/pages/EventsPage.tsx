@@ -1,8 +1,11 @@
-import { Fragment, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getEvents, type EventListResponse } from "../api";
 import type { EventList, Filter } from "../events";
+import { EventsTable, Notes } from "../EventsTable";
+import { Field } from "../Field";
 import { formatDay } from "../time";
+import { useTitle } from "../useTitle";
 
 // evenimentul ales sta in adresa, alaturi de filtre
 const EVENT_PARAM = "event";
@@ -43,55 +46,6 @@ function followAddress(filters: Filter[], draft: Draft, query: URLSearchParams):
   return { appliedTo: query.toString(), values };
 }
 
-interface FieldProps {
-  filter: Filter;
-  value: string;
-  onChange: (value: string) => void;
-}
-
-function FilterField({ filter, value, onChange }: FieldProps) {
-  const { name, label, type, min, max, options, placeholder, defaultValue } = filter;
-  if (type === "checkbox") {
-    return (
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          name={name}
-          value="true"
-          checked={value === "true"}
-          onChange={(event) => onChange(event.target.checked ? "true" : "")}
-        />
-        {label}
-      </label>
-    );
-  }
-  return (
-    <label>
-      {label}
-      {type === "select" ? (
-        <select name={name} value={value} onChange={(event) => onChange(event.target.value)}>
-          <option value="">any</option>
-          {options?.map((option) => (
-            <option key={option}>{option}</option>
-          ))}
-        </select>
-      ) : (
-        <input
-          name={name}
-          type={type === "integer" ? "number" : type}
-          step={type === "integer" ? 1 : type === "number" ? "any" : undefined}
-          min={min}
-          max={max}
-          placeholder={placeholder}
-          required={defaultValue !== undefined}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      )}
-    </label>
-  );
-}
-
 function period({ year, start_date, end_date }: EventListResponse<unknown>): string {
   if (start_date && end_date) return `${formatDay(start_date)} to ${formatDay(end_date)}`;
   return year === undefined ? "" : String(year);
@@ -102,7 +56,6 @@ export function EventsPage<E>({ list }: { list: EventList<E> }) {
   const [result, setResult] = useState<Result<E>>({ status: "loading", previous: null });
   // creste cand aceleasi filtre sunt cerute din nou; filtrele noi schimba adresa, care porneste singura cererea
   const [attempt, setAttempt] = useState(0);
-  const detailsId = useId();
   const selectedRow = useRef<HTMLTableRowElement>(null);
   const openedFromLink = useRef(address.has(EVENT_PARAM));
 
@@ -115,12 +68,7 @@ export function EventsPage<E>({ list }: { list: EventList<E> }) {
   // campurile sunt recreate la Reset: o data scrisa pe jumatate nu are valoare, deci React nu ar sterge-o
   const [resets, setResets] = useState(0);
 
-  useEffect(() => {
-    document.title = `${list.title} · AstroAlert`;
-    return () => {
-      document.title = "AstroAlert";
-    };
-  }, [list]);
+  useTitle(list.title);
 
   useEffect(() => {
     // raspunsul unor filtre mai vechi este ignorat
@@ -205,7 +153,7 @@ export function EventsPage<E>({ list }: { list: EventList<E> }) {
       <form className="filters" onSubmit={apply}>
         <Fragment key={resets}>
           {list.filters.map((filter) => (
-            <FilterField
+            <Field
               key={filter.name}
               filter={filter}
               value={draft.values.get(filter.name) ?? ""}
@@ -238,69 +186,18 @@ export function EventsPage<E>({ list }: { list: EventList<E> }) {
         <p>The event from the link is not in this list. The filters may exclude it, or it was changed by an import.</p>
       )}
 
-      {shown !== null && shown.events.length > 0 && (
-        <div className="table" role="region" aria-label={list.title} tabIndex={0} aria-busy={result.status === "loading"}>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Event</th>
-                {list.columns.map(({ label }) => (
-                  <th key={label} scope="col">
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {shown.events.map((event) => {
-                const id = list.eventId(event);
-                const isOpen = id === selected;
-                return (
-                  <Fragment key={id}>
-                    <tr ref={isOpen ? selectedRow : undefined}>
-                      <th scope="row">
-                        <button
-                          type="button"
-                          className="link"
-                          aria-expanded={isOpen}
-                          aria-controls={isOpen ? detailsId : undefined}
-                          aria-disabled={result.status === "loading"}
-                          onClick={() => toggle(id)}
-                        >
-                          {list.name(event)}
-                        </button>
-                      </th>
-                      {list.columns.map(({ label, value }) => (
-                        <td key={label}>{value(event)}</td>
-                      ))}
-                    </tr>
-                    {isOpen && (
-                      <tr id={detailsId}>
-                        <td colSpan={list.columns.length + 1}>
-                          <dl>
-                            {list.details(event).map(([label, value]) => (
-                              <div key={label}>
-                                <dt>{label}</dt>
-                                <dd>{value}</dd>
-                              </div>
-                            ))}
-                          </dl>
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+      {shown !== null && (
+        <EventsTable
+          view={list}
+          events={shown.events}
+          selected={selected}
+          selectedRow={selectedRow}
+          isLoading={result.status === "loading"}
+          onToggle={toggle}
+        />
       )}
 
-      <ul className="notes">
-        {list.notes.map((note) => (
-          <li key={note}>{note}</li>
-        ))}
-      </ul>
+      <Notes notes={list.notes} />
     </>
   );
 }

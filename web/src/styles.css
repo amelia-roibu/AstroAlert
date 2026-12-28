@@ -148,3 +148,27 @@ dt {
 dd {
   margin: 0;
 }
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.error {
+  margin: 0;
+  color: light-dark(#a40000, #ff9d9d);
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.choice {
+  max-width: 20rem;
+  margin-bottom: 1rem;
+}
+
+.actions {
+  min-width: 14rem;
+}
