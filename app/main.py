@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.core import config
+from app.core.cors import enable_cors
 from app.database.connection import get_db
 from app.routers.neo import router as neo_router
 from app.routers.eclipses import router as eclipses_router
@@ -25,6 +26,8 @@ logger = logging.getLogger(__name__)
 app = FastAPI( title="AstroAlert",
                description="Astronomical Event Monitoring Platform",
                version="0.1.0")
+
+enable_cors(app, config.WEB_ORIGIN)
 
 app.include_router(neo_router)
 app.include_router(eclipses_router)

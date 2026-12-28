@@ -25,6 +25,10 @@ venv/
 *.sqlite
 *.sqlite3
 
+# Web interface
+node_modules/
+web/dist/
+
 # IDE
 .idea/
 

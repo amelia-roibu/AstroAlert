@@ -17,8 +17,8 @@ Platforma centralizează informații despre diferite fenomene astronomice. Utili
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), linkul semnat de dezabonare, regulile de potrivire dintre evenimente și abonamente, șabloanele de email și scrierea lor ca fișiere `.eml`, notificările la apariție (procesarea mesajelor din `outbox`), reamintirile zilnice, istoricul notificărilor (`GET /api/me/notifications`), evenimentele viitoare potrivite unui abonament, testele |
-| **Planificat local** | logurile JSON, reîncercarea automată, interfața web |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), linkul semnat de dezabonare, regulile de potrivire dintre evenimente și abonamente, șabloanele de email și scrierea lor ca fișiere `.eml`, notificările la apariție (procesarea mesajelor din `outbox`), reamintirile zilnice, istoricul notificărilor (`GET /api/me/notifications`), evenimentele viitoare potrivite unui abonament, scheletul interfeței web (`web/`), testele |
+| **Planificat local** | logurile JSON, reîncercarea automată, paginile interfeței web (evenimente, abonamente, notificări, administrare) |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
 ## Pornire locală (Quick Start)
@@ -65,6 +65,7 @@ API-ul, joburile și Alembic citesc aceeași configurare din fișierul `.env`. V
 | `DONKI_BASE_URL` | serverul CCMC | adresa NASA DONKI; nu cere cheie |
 | `DONKI_LOOKBACK_DAYS` | `30` | câte zile importă `solar-flares` și `cmes` (1–60) |
 | `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | goale | validarea token-urilor JWT (secțiunea 5.1); nu sunt secrete și nu sunt necesare pentru endpoint-urile publice |
+| `WEB_ORIGIN` | goală | adresa interfeței web, de exemplu `http://127.0.0.1:5173`; fără ea browserul nu lasă interfața să citească răspunsurile API-ului (pasul 7) |
 | `EMAIL_SENDER` | `local` | cum se trimit emailurile; deocamdată există doar `local`, care scrie fișiere `.eml` și nu trimite nimic în rețea |
 | `EMAIL_OUTPUT_DIR` | `.emails` în folderul proiectului | folderul fișierelor `.eml`; o cale relativă se calculează față de proiect |
 | `EMAIL_FROM` | `alerts@astroalert.example` | adresa expeditorului, fără nume |
@@ -219,6 +220,33 @@ Scriptul compară fișierele din folderul de lucru, inclusiv cele fără commit,
 | `2` | verificarea nu s-a putut face, deci nu este un rezultat bun |
 
 O încălcare intenționată se justifică în `tools/verification/integrity_exceptions.toml`, cu fișierul, regula și motivul. Excepția este valabilă doar în PR-ul care o adaugă. Scriptul rulează și în GitHub Actions, la fiecare PR. Nu detectează orice slăbire, de exemplu o toleranță mai mare sau o valoare așteptată schimbată, deci recenzia rămâne necesară.
+
+### 7. Interfața web
+
+Interfața din `web/` este o aplicație separată, care apelează API-ul din browser. Deocamdată are pagina de start și login-ul; paginile de evenimente, abonamente și administrare sunt planificate (#35–#37). Are nevoie de [Node.js](https://nodejs.org/) 22.12 sau mai nou (ori 20.19+ din seria 20).
+
+1. În `.env`-ul API-ului, adaugă adresa interfeței, apoi repornește API-ul:
+
+   ```
+   WEB_ORIGIN=http://127.0.0.1:5173
+   ```
+
+   Pentru login sunt necesare și cele cinci linii de la „Login local” (pasul 5).
+2. Într-un terminal separat de API:
+
+   ```bash
+   cd web
+   npm ci
+   npm run dev
+   ```
+
+3. Deschide <http://127.0.0.1:5173> și intră ca `user`, `user2` sau `admin`, cu parola din `DEV_IDENTITY_PASSWORD`.
+
+- **Adresa trebuie să fie exact cea din `WEB_ORIGIN`.** Pentru browser, `localhost` și `127.0.0.1` sunt adrese diferite. O valoare scrisă greșit (`*`, o cale, `/` la final, `http` în afara calculatorului propriu) oprește pornirea API-ului, cu un mesaj care explică formatul. Dacă portul 5173 este ocupat, interfața nu pornește pe altul.
+- **Altă adresă a API-ului** se setează în `web/.env`, după modelul `web/.env.example`: `VITE_API_URL=http://127.0.0.1:8001`. Valorile `VITE_*` ajung în codul trimis browserului, deci nu pot fi secrete.
+- **Token-ul** este păstrat în `sessionStorage`: rezistă la reîncărcarea paginii și dispare la închiderea tabului (redeschiderea unui tab închis îl poate readuce). Când API-ul îl refuză, este șters și se cere un login nou. Un script străin ajuns în pagină l-ar putea citi, dar token-ul este valabil cel mult o oră.
+- **Rolurile afișate sunt doar informative.** Accesul este decis de API la fiecare cerere.
+- `npm run build` verifică tipurile și creează versiunea finală în `web/dist/`. Rulează și în CI. Interfața nu are teste automate; paginile se verifică manual.
 
 ## 2. Funcționalități
 
@@ -412,7 +440,7 @@ Tabele adăugate modelului inițial. Toate sunt implementate: `ingestion_runs`, 
   - eclipsele și ploile de meteoriți acceptă anii 2011–2050;
   - `GET /api/solar-flares` și `GET /api/cmes` primesc un interval de date între 2010-01-01 și 2100-12-31 (secțiunea 4.3);
   - răspunsurile păstrează formatul `total_events` / `matched_events` / `events`.
-- **Interfața web** *(planificat local)* este minimală, în `web/` (React + Vite + TypeScript), găzduită în Azure Static Web Apps. Interfața și emailurile sunt în engleză.
+- **Interfața web** *(implementate local: login-ul și clientul API-ului; paginile de date sunt planificate, #35–#37)* este minimală, în `web/` (React + Vite + TypeScript). În Azure va fi găzduită în Static Web Apps. Interfața și emailurile sunt în engleză.
 
 ## 4. Fluxuri principale de date
 
@@ -625,6 +653,7 @@ Limitările datelor NEO sunt în secțiunea 2.
   - Cheia de semnare (RSA, 2048 de biți) este creată la prima folosire în `.dev-identity/signing-key.pem`, ignorat de Git, și păstrată între reporniri. Cine o poate citi poate crea token-uri pentru orice utilizator local. O cheie invalidă nu este înlocuită automat: login-ul răspunde `503`, iar logul arată fișierul. Pentru o cheie nouă se șterge fișierul și se repornește API-ul, iar token-urile vechi devin invalide.
   - Pe Linux și macOS cheia este refuzată dacă o pot accesa și alți utilizatori (`chmod 600` rezolvă). Pe Windows folderul este creat cu acces doar pentru utilizatorul curent, administratori și sistem. Permisiunile nu sunt reverificate ulterior, iar un folder creat manual le păstrează pe ale lui.
   - Nu demonstrează comportamentul Entra. Token-urile locale conțin `scp`, dar API-ul nu îl cere. Dacă un token real emis pentru o aplicație nu are `idtyp`, el ar fi acceptat ca utilizator; verificarea cu un tenant real rămâne în #49.
+- **Accesul din browser (CORS)** *(implementat local, în `app/core/cors.py`)*. Doar adresa din `WEB_ORIGIN` poate citi răspunsurile API-ului dintr-o pagină web; fără ea, niciuna. Cookie-urile nu sunt folosite, iar token-ul este trimis explicit în antetul `Authorization`. CORS nu înlocuiește autentificarea: programele care nu sunt browsere nu îl aplică. O eroare neprevăzută a API-ului ajunge la browser fără aceste antete, deci interfața o arată ca lipsă de răspuns.
 - **Răspunsuri:**
 
   | Situație | Cod |
@@ -737,11 +766,11 @@ Alertele vor trimite email administratorului printr-un *Action Group*.
 - **Backend:** Python 3.13, FastAPI, Pydantic, SQLAlchemy, Alembic, httpx, PyJWT, BeautifulSoup
 - **Bază de date locală:** SQLite
 - **Programarea importurilor:** APScheduler (worker-ul local)
+- **Interfață web:** React, Vite, TypeScript
 - **Testare:** pytest (cu mock pentru sursele externe)
 
 **Planificate:**
 
-- **Interfață web:** React, Vite, TypeScript
 - **Azure:**
   - compute: App Service, Functions, Static Web Apps;
   - date: Azure SQL Database;
