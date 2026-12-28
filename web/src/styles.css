@@ -1,0 +1,61 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid GrayText;
+}
+
+.brand {
+  font-weight: bold;
+  color: inherit;
+  text-decoration: none;
+}
+
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+}
+
+main {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+form {
+  display: grid;
+  gap: 1rem;
+  max-width: 20rem;
+}
+
+label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+}
+
+[role="alert"] {
+  margin: 0;
+  color: light-dark(#a40000, #ff9d9d);
+}

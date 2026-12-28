@@ -12,7 +12,8 @@ os.environ["DATABASE_URL"] = f"sqlite:///{(_TEST_DB_DIR / 'app_under_test.db').a
 
 # un .env local cu login-ul de dezvoltare activ nu trebuie sa schimbe rezultatele testelor
 # (o variabila goala are prioritate fata de .env)
-for _name in ("APP_ENV", "DEV_IDENTITY_PASSWORD", "AUTH_ISSUER", "AUTH_AUDIENCE", "AUTH_JWKS_URL"):
+for _name in ("APP_ENV", "DEV_IDENTITY_PASSWORD", "AUTH_ISSUER", "AUTH_AUDIENCE", "AUTH_JWKS_URL",
+              "WEB_ORIGIN"):
     os.environ[_name] = ""
 
 

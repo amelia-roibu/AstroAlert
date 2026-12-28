@@ -28,6 +28,10 @@ AUTH_ISSUER = os.getenv("AUTH_ISSUER") or None
 AUTH_AUDIENCE = os.getenv("AUTH_AUDIENCE") or None
 AUTH_JWKS_URL = os.getenv("AUTH_JWKS_URL") or None
 
+# adresa interfetei web (web/), singura careia browserul ii permite sa citeasca raspunsurile API-ului
+# este verificata la pornirea API-ului (app/core/cors.py); goala = CORS dezactivat
+WEB_ORIGIN = os.getenv("WEB_ORIGIN") or None
+
 # furnizorul local de identitate exista doar pentru valoarea exacta "development";
 # orice altceva (lipsa, gol, alta scriere) il lasa neincarcat
 APP_ENV = os.getenv("APP_ENV")
