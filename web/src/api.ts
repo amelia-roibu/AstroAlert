@@ -13,6 +13,86 @@ export interface Me {
   roles: string[];
 }
 
+interface AstronomicalEvent {
+  id: string;
+  name: string;
+  /** Calendar date without a time zone: YYYY-MM-DD. */
+  event_date: string;
+  source: string;
+}
+
+export interface NeoEvent extends AstronomicalEvent {
+  /** Unique for each approach; id belongs to the asteroid, which can approach more than once. */
+  external_id: string;
+  close_approach_date: string;
+  is_potentially_hazardous: boolean;
+  estimated_diameter_km: number;
+  miss_distance_km: number;
+  relative_velocity_km_h: number;
+  orbiting_body: string;
+}
+
+export interface EclipseEvent extends AstronomicalEvent {
+  eclipse_type: "solar" | "lunar";
+  eclipse_subtype: string;
+  greatest_eclipse_td: string | null;
+  magnitude: number | null;
+  saros_number: number | null;
+  duration: string | null;
+  visibility_regions: string | null;
+}
+
+// momentele de mai jos sunt in UTC, dar API-ul le trimite fara "Z"
+export interface MeteorShowerEvent extends AstronomicalEvent {
+  shower_code: string;
+  iau_number: number;
+  peak_at: string;
+  peak_solar_longitude_deg: number;
+  activity_start: string;
+  activity_end: string;
+  zhr: number;
+  radiant_ra_deg: number;
+  radiant_dec_deg: number;
+  velocity_km_s: number;
+  dataset_edition: string;
+}
+
+export interface SolarFlareEvent extends AstronomicalEvent {
+  class_type: string;
+  class_letter: string;
+  class_magnitude: number;
+  begin_time: string;
+  peak_time: string;
+  end_time: string | null;
+  active_region: number | null;
+}
+
+export interface CmeEvent extends AstronomicalEvent {
+  start_time: string;
+  speed_km_s: number | null;
+  half_angle_deg: number | null;
+  cme_type: string | null;
+  analysis_feature_code: string | null;
+  analysis_submission_time: string | null;
+  earth_impact: string;
+  earth_arrival_time: string | null;
+  earth_impact_model_completion_time: string | null;
+  earth_impact_simulation_id: number | null;
+  earth_impact_simulation_au: number | null;
+  earth_impact_feature_code: string | null;
+  earth_impact_predicted: boolean | null;
+}
+
+/** The lists have either a year or a range of dates. */
+export interface EventListResponse<E> {
+  year?: number;
+  start_date?: string;
+  end_date?: string;
+  total_events: number;
+  matched_events: number;
+  events: E[];
+}
+
 /** status is null when no answer could be read: the API is stopped or the browser blocked the answer. */
 export class ApiError extends Error {
   readonly status: number | null;
@@ -31,10 +111,21 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
+/** One entry of FastAPI's validation errors: {"loc": ["query", "year"], "msg": "..."}. */
+function validationProblem(item: unknown): string | null {
+  if (typeof item !== "object" || item === null || !("loc" in item) || !("msg" in item)) return null;
+  const field = Array.isArray(item.loc) ? item.loc.at(-1) : null;
+  return `${String(field).replaceAll("_", " ")}: ${String(item.msg)}.`;
+}
+
 function errorMessage(status: number, body: unknown): string {
   // mesajele API-ului sunt in "detail"; la validare (422) acesta poate fi o lista
   const detail = typeof body === "object" && body !== null && "detail" in body ? body.detail : null;
   if (typeof detail === "string") return detail;
+  if (status === 422 && Array.isArray(detail)) {
+    const problems = detail.map(validationProblem).filter((problem) => problem !== null);
+    if (problems.length > 0) return problems.join(" ");
+  }
   if (status === 422) return "The API did not accept the values that were sent.";
   return `The API answered with an error (${status}).`;
 }
@@ -100,4 +191,16 @@ export async function getMe(token: string, signal?: AbortSignal): Promise<Me> {
   const me = await request<Me | null>("/api/me", { token, signal });
   if (!Array.isArray(me?.roles)) throw unexpectedAnswer();
   return me;
+}
+
+/** Public lists: no token is sent. The filters have the names of the API parameters. */
+export async function getEvents<E>(
+  path: string,
+  filters: URLSearchParams,
+  signal?: AbortSignal,
+): Promise<EventListResponse<E>> {
+  const query = filters.toString();
+  const answer = await request<EventListResponse<E> | null>(query ? `${path}?${query}` : path, { signal });
+  if (!Array.isArray(answer?.events)) throw unexpectedAnswer();
+  return answer;
 }

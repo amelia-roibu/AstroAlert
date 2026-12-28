@@ -59,3 +59,92 @@ select {
   margin: 0;
   color: light-dark(#a40000, #ff9d9d);
 }
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  flex-basis: 100%;
+}
+
+nav a[aria-current="page"] {
+  font-weight: bold;
+}
+
+.filters {
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  align-items: end;
+  max-width: none;
+}
+
+.filters input,
+.filters select {
+  min-width: 0;
+}
+
+.checkbox {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.table {
+  overflow-x: auto;
+}
+
+.table[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid GrayText;
+  text-align: left;
+  vertical-align: top;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: LinkText;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.moment > span {
+  display: block;
+  white-space: nowrap;
+}
+
+.secondary,
+.notes {
+  font-size: 0.875rem;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0;
+}
+
+dt {
+  font-weight: bold;
+}
+
+dd {
+  margin: 0;
+}

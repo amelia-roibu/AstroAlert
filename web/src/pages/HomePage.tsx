@@ -1,8 +1,18 @@
+import { Link } from "react-router-dom";
+import { eventPages } from "../events";
+
 export function HomePage() {
   return (
     <>
       <h1>AstroAlert</h1>
-      <p>Close asteroid approaches, eclipses, meteor showers, solar flares and coronal mass ejections.</p>
+      <p>Astronomical events from NASA and the International Meteor Organization.</p>
+      <ul>
+        {eventPages.map(({ path, title, intro }) => (
+          <li key={path}>
+            <Link to={path}>{title}</Link>: {intro}
+          </li>
+        ))}
+      </ul>
     </>
   );
 }
