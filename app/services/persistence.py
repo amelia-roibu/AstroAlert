@@ -4,6 +4,7 @@
 from dataclasses import dataclass
 from datetime import date, time, datetime, timedelta
 from typing import Callable, TypeVar
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.models import (Asteroid, AstronomicalEvent, NeoApproach, EclipseDetail, MeteorShowerDetail, SolarFlareDetail, CmeDetail, OutboxMessage,)
@@ -686,3 +687,18 @@ def get_event_from_db(db: Session, event_id: int) -> StoredEvent:
         # diametrul si indicatorul de pericol sunt in tabela asteroizilor
         return to_schema(event, detail, db.get(Asteroid, detail.asteroid_id, populate_existing=True))
     return to_schema(event, detail)
+
+
+def get_upcoming_events_from_db(db: Session, event_types: tuple[str, ...], today: date) -> list[StoredEvent]:
+    # evenimentele cu data today sau mai tarziu, dintr-o singura interogare
+    # ca in listele publice, un eveniment fara detalii este omis (get_event_from_db da eroare)
+    # event_types: tipuri cu aceeasi tabela de detalii (de ex. ambele tipuri de eclipsa)
+    [(detail_model, to_schema)] = {_EVENT_READERS[event_type] for event_type in event_types}
+    query = select(AstronomicalEvent, detail_model).join(detail_model, AstronomicalEvent.id == detail_model.event_id)
+    if detail_model is NeoApproach:
+        # diametrul si indicatorul de pericol sunt in tabela asteroizilor
+        query = query.join(Asteroid, NeoApproach.asteroid_id == Asteroid.id).add_columns(Asteroid)
+    rows = db.execute(query.where(AstronomicalEvent.event_type.in_(event_types),
+                                  AstronomicalEvent.start_date >= datetime.combine(today, time.min))
+                      .order_by(AstronomicalEvent.start_date, AstronomicalEvent.id))
+    return [to_schema(*row) for row in rows]

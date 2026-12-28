@@ -612,14 +612,16 @@ def test_responses_never_contain_the_user(ana, add):
 
 def test_openapi_documents_the_statuses():
     paths = app.openapi()["paths"]
-    [item] = [path for path in paths if path.startswith(f"{URL}/")]
-    documented = {(path, method): set(operation["responses"]) for path in (URL, item)
+    item, matching = sorted(path for path in paths if path.startswith(f"{URL}/"))
+    documented = {(path, method): set(operation["responses"]) for path in (URL, item, matching)
                   for method, operation in paths[path].items()}
-    assert documented.keys() == {(URL, "get"), (URL, "post"), (item, "get"), (item, "patch"), (item, "delete")}
+    assert documented.keys() == {(URL, "get"), (URL, "post"), (item, "get"), (item, "patch"), (item, "delete"),
+                                 (matching, "get")}
     for (path, method), expected in {(URL, "post"): {"201", "401", "409", "422"}, (URL, "get"): {"200", "401", "422"},
                                      (item, "get"): {"200", "401", "404", "422"},
                                      (item, "patch"): {"200", "401", "404", "409", "422"},
-                                     (item, "delete"): {"204", "401", "404", "422"}}.items():
+                                     (item, "delete"): {"204", "401", "404", "422"},
+                                     (matching, "get"): {"200", "401", "404", "422"}}.items():
         assert expected <= documented[path, method], (path, method)
 
 
