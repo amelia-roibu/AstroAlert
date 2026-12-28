@@ -11,11 +11,14 @@ from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.auth.dependencies import CurrentUser, get_current_user
+from app.core.dates import utc_today
 from app.database.connection import get_db
 from app.models.subscription import SubscriptionEventType
+from app.schemas.matching import MatchingEventsResponse
 from app.schemas.subscription import (MAX_INT, SubscriptionCreate, SubscriptionListResponse,
                                       SubscriptionResponse, SubscriptionUpdate)
 from app.services import subscriptions as service
+from app.services.matching_events import list_matching_events
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +136,26 @@ def get_subscription(subscription_id: SubscriptionId,
         raise _not_found() from None
     except SQLAlchemyError as error:
         raise database_error(error, "Could not retrieve the subscriptions") from error
+
+
+@router.get("/{subscription_id}/matching-events", response_model=MatchingEventsResponse, responses=NOT_FOUND)
+def get_matching_events(subscription_id: SubscriptionId,
+                        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+                        offset: Annotated[int, Query(ge=0, le=MAX_INT)] = 0,
+                        user: CurrentUser = Depends(get_current_user),
+                        db: Session = Depends(get_db)):
+    """Stored events dated today (UTC) or later that match the criteria of one of the user's own subscriptions.
+
+    Works for inactive subscriptions too. It only reads: no email is sent and nothing is saved. Solar flares and
+    CMEs are published after they start, so for them the list can only contain events of today.
+    """
+    try:
+        event_type, total, events = list_matching_events(db, user.id, subscription_id, utc_today(), limit, offset)
+    except service.SubscriptionNotFoundError:
+        raise _not_found() from None
+    except SQLAlchemyError as error:
+        raise database_error(error, "Could not retrieve the matching events") from error
+    return MatchingEventsResponse(event_type=event_type, total_events=total, limit=limit, offset=offset, events=events)
 
 
 @router.patch("/{subscription_id}", response_model=SubscriptionResponse, responses=NOT_FOUND | LIMIT_REACHED)
