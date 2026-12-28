@@ -1,13 +1,13 @@
 # worker-ul local: python -m app.worker
 # porneste importurile dupa program, preia cererile "requested" din ingestion_runs
-# si trimite notificarile pentru evenimentele noi din outbox
+# si trimite notificarile pentru evenimentele noi din outbox si reamintirile zilnice
 # (in Azure, rolul lui va fi preluat de Azure Functions)
 
 import logging
 import threading
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Callable
 
 from apscheduler.executors.pool import ThreadPoolExecutor
@@ -21,6 +21,7 @@ from app.mail.sender import create_email_sender
 from app.services.ingestion_runs import (SessionFactory, claim_requested_run, fail_run,
                                          has_successful_run_since, utc_now,)
 from app.services.notifications import process_outbox
+from app.services.reminders import send_reminders
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,8 @@ class Worker:
         # dupa oprire nu mai incepe niciun import; cel activ se termina
         self.stopping = threading.Event()
         self.recovered = False
+        # ultima zi UTC cu reamintirile verificate; dupa o repornire se verifica din nou, fara emailuri duble
+        self.reminded_on: date | None = None
 
     def run_import(self, source: str, run_id: int | None = None) -> None:
         # un import esuat nu opreste worker-ul si nu este reincercat aici
@@ -113,6 +116,7 @@ class Worker:
             self.recovered = True
             self.recover_missed_imports()
         self.send_notifications()
+        self.send_daily_reminders()
 
     def send_notifications(self) -> None:
         # o eroare (de ex. EMAIL_FROM gresit) lasa mesajele neprocesate, pentru urmatoarea verificare
@@ -120,6 +124,19 @@ class Worker:
             process_outbox(self.session_factory, create_email_sender(), self.stopping.is_set)
         except Exception:
             logger.exception("The notifications could not be processed")
+
+    def send_daily_reminders(self) -> None:
+        # la prima verificare din fiecare zi UTC, nu la o ora fixa: worker-ul local nu ruleaza permanent
+        # dupa o eroare ziua ramane neterminata, deci se reia la urmatoarea verificare
+        today = utc_now().date()
+        if self.reminded_on == today:
+            return
+        try:
+            send_reminders(self.session_factory, create_email_sender(), today, self.stopping.is_set)
+        except Exception:
+            logger.exception("The reminders could not be sent")
+        else:
+            self.reminded_on = today
 
     def create_scheduler(self) -> BackgroundScheduler:
         # un singur fir de executie pentru toate sarcinile = cel mult un import activ

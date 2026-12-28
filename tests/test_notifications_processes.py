@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 from collections import Counter
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from email import message_from_bytes
 from email.policy import default
 from pathlib import Path
@@ -15,13 +15,14 @@ from sqlalchemy.orm import sessionmaker
 
 from app.models import Notification, OutboxMessage
 from app.services import persistence
-from matching_helpers import neo
+from matching_helpers import eclipse, neo
 from subscription_helpers import ANA, BEN, add, engine, sqlite_timeout  # noqa: F401  fixtures
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 WORKER = """
 import os, sys, time
+from datetime import datetime
 from pathlib import Path
 import app.worker as worker
 import app.services.notifications as notifications
@@ -32,14 +33,19 @@ mode, folder, name = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 worker.JOBS.clear()
 worker.SCHEDULES.clear()
 
+if os.environ.get("WORKER_NOW"):
+    # ziua reamintirilor, fixa: testul nu depinde de miezul noptii
+    worker.utc_now = lambda: datetime.fromisoformat(os.environ["WORKER_NOW"])
+
 polled = []
-real_process = worker.process_outbox
-def process(*args):
+real_poll = worker.Worker.poll
+def poll(self):
+    # verificarea completa: notificarile la aparitie si reamintirile
     try:
-        return real_process(*args)
+        return real_poll(self)
     finally:
         polled.append(True)
-worker.process_outbox = process
+worker.Worker.poll = poll
 
 class StopAfterTheFirstCheck:
     # worker-ul se opreste pe calea obisnuita, ca la Ctrl+C
@@ -92,9 +98,9 @@ def emails(tmp_path):
 def start(engine, emails, tmp_path):  # noqa: F811
     processes = []
 
-    def _start(mode="normal", name="worker-1", output=None):
+    def _start(mode="normal", name="worker-1", output=None, now=""):
         env = {**os.environ, "DATABASE_URL": f"sqlite:///{Path(engine.url.database).as_posix()}",
-               "EMAIL_OUTPUT_DIR": str(output or emails)}
+               "EMAIL_OUTPUT_DIR": str(output or emails), "WORKER_NOW": now}
         process = subprocess.Popen([sys.executable, "-c", WORKER, mode, str(tmp_path), name], cwd=PROJECT_ROOT,
                                    env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         processes.append(process)
@@ -248,3 +254,52 @@ def test_an_unusable_email_folder_keeps_the_alerts(start, factory, appear, subsc
     finish(start())
     assert delivered(emails) == Counter({("ana@example.com", "Asteroid 1"): 1})
     assert states(factory)[1] == []
+
+
+# ---------- reamintirile ----------
+
+REMINDER_DAY = "2027-01-30T00:00:30"
+
+
+@pytest.fixture
+def upcoming(factory):
+    # eclipse la 7 zile dupa REMINDER_DAY
+    def _upcoming(*numbers):
+        with factory() as db:
+            return persistence.persist_eclipse_events(db, [
+                eclipse(id=f"ECLIPSE-{number}", event_date=date(2027, 2, 6)) for number in numbers]).new_event_ids
+    return _upcoming
+
+
+def recipients(folder) -> Counter:
+    return Counter(message_from_bytes(path.read_bytes(), policy=default)["To"] for path in folder.glob("*.eml"))
+
+
+def test_two_processes_send_every_reminder_exactly_once(start, factory, upcoming, add, emails):  # noqa: F811
+    ana, ben = add(ANA, "ECLIPSE")[0], add(BEN, "ECLIPSE")[0]
+    events = upcoming(*range(8))
+
+    processes = [start("meet", f"worker-{number}", now=REMINDER_DAY) for number in (1, 2)]
+    logs = [finish(process) for process in processes]
+
+    assert all("Email written" in log and "Traceback" not in log for log in logs), logs
+    rows, _ = states(factory)
+    assert sorted(row[:2] for row in rows) == sorted((owner, event_id) for owner in (ana, ben) for event_id in events)
+    assert {row[2:] for row in rows} == {("sent", True)}
+    assert recipients(emails) == Counter({"ana@example.com": 8, "ben@example.com": 8})
+
+
+@pytest.mark.parametrize("mode, emails_to_ana", [("exit-before-email", 0), ("exit-after-email", 1)])
+def test_a_killed_process_sends_the_other_reminders_after_a_restart(start, factory, upcoming, add, emails,  # noqa: F811
+                                                                    mode, emails_to_ana):
+    add(ANA, "ECLIPSE")
+    add(BEN, "ECLIPSE")
+    upcoming(1)
+
+    finish(start(mode, now=REMINDER_DAY), code=9)
+    assert [row[2:] for row in states(factory)[0]] == [("pending", False)]
+    for _ in range(2):
+        finish(start(now=REMINDER_DAY))
+
+    assert [row[2:] for row in states(factory)[0]] == [("pending", False), ("sent", True)]
+    assert recipients(emails) == +Counter({"ana@example.com": emails_to_ana, "ben@example.com": 1})

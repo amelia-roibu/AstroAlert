@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core import config
-from app.mail.sender import EmailSender
+from app.mail.sender import EmailSender, OutgoingEmail
 from app.mail.templates import check_unsubscribe_url, cme_alert, neo_alert, solar_flare_alert
 from app.models import Notification, OutboxMessage, Subscription, User
 from app.models.notification import NotificationStatus
@@ -36,9 +36,13 @@ TEMPLATES = {NeoEvent: neo_alert, SolarFlareEvent: solar_flare_alert, CmeEvent: 
 
 
 @dataclass
-class OutboxResult:
+class SendResult:
     sent: int = 0
     failed: int = 0
+
+
+@dataclass
+class OutboxResult(SendResult):
     # mesaje prea vechi, inchise fara email
     expired: int = 0
 
@@ -123,7 +127,7 @@ def _process_message(db: Session, message_id: int, sender: EmailSender, result: 
                                       Subscription.is_active == true(),
                                       Subscription.created_at < appeared_at)).one_or_none()
         if recipient is not None:
-            _notify(db, subscription_id, event_id, recipient.email, event, sender, result)
+            notify(db, subscription_id, event_id, recipient.email, event, TEMPLATES[type(event)], sender, result)
     # abia dupa toti abonatii: la o oprire brusca, mesajul se reia, iar cei deja notificati sunt sariti
     _close(db, message_id)
 
@@ -137,8 +141,9 @@ def _close(db: Session, message_id: int) -> bool:
     return closed.rowcount == 1
 
 
-def _notify(db: Session, subscription_id: int, event_id: int, email: str | None, event: StoredEvent,
-            sender: EmailSender, result: OutboxResult) -> None:
+def notify(db: Session, subscription_id: int, event_id: int, email: str | None, event: StoredEvent,
+           template: Callable[..., OutgoingEmail], sender: EmailSender, result: SendResult) -> None:
+    # comuna cu reamintirile (reminders.py): cel mult un email pentru un abonament si un eveniment
     notification = Notification(subscription_id=subscription_id, event_id=event_id,
                                 status=NotificationStatus.PENDING.value)
     db.add(notification)
@@ -154,7 +159,7 @@ def _notify(db: Session, subscription_id: int, event_id: int, email: str | None,
 
     status, sent_at = NotificationStatus.SENT, None
     try:
-        sender.send(TEMPLATES[type(event)](email, event, config.UNSUBSCRIBE_URL))
+        sender.send(template(email, event, config.UNSUBSCRIBE_URL))
         sent_at = utc_now()
     except Exception as error:
         # un email esuat nu le opreste pe celelalte; doar tipul erorii, fara adresa sau continut
