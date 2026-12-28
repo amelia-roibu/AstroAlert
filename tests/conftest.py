@@ -20,6 +20,8 @@ for _name in ("APP_ENV", "DEV_IDENTITY_PASSWORD", "AUTH_ISSUER", "AUTH_AUDIENCE"
 os.environ["EMAIL_OUTPUT_DIR"] = str(_TEST_DB_DIR / "emails")
 for _name in ("EMAIL_SENDER", "EMAIL_FROM", "UNSUBSCRIBE_URL"):
     os.environ[_name] = ""
+# doar pentru teste
+os.environ["UNSUBSCRIBE_SECRET"] = "test-only-unsubscribe-secret-0123456789"
 
 
 def pytest_sessionfinish(session, exitstatus):

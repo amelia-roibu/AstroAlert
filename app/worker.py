@@ -17,7 +17,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.database.connection import SessionLocal
 from app.jobs.registry import JOBS
-from app.mail.sender import create_email_sender
+from app.mail.sender import EmailConfigurationError, create_email_sender
 from app.services.ingestion_runs import (SessionFactory, claim_requested_run, fail_run,
                                          has_successful_run_since, utc_now,)
 from app.services.notifications import process_outbox
@@ -122,6 +122,9 @@ class Worker:
         # o eroare (de ex. EMAIL_FROM gresit) lasa mesajele neprocesate, pentru urmatoarea verificare
         try:
             process_outbox(self.session_factory, create_email_sender(), self.stopping.is_set)
+        except EmailConfigurationError as error:
+            # fara traceback: se repeta la fiecare verificare, pana la corectarea valorii
+            logger.error("The notifications could not be processed: %s", error)
         except Exception:
             logger.exception("The notifications could not be processed")
 
@@ -133,6 +136,8 @@ class Worker:
             return
         try:
             send_reminders(self.session_factory, create_email_sender(), today, self.stopping.is_set)
+        except EmailConfigurationError as error:
+            logger.error("The reminders could not be sent: %s", error)
         except Exception:
             logger.exception("The reminders could not be sent")
         else:

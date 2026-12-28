@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 
 from sqlalchemy import delete, func, select, true, update
 from sqlalchemy.orm import Session
@@ -101,6 +102,22 @@ def delete_subscription(db: Session, user_id: int, subscription_id: int) -> None
         # vechi ar opri emailurile abonamentului nou
         db.execute(delete(Notification).where(Notification.subscription_id == subscription.id))
         db.delete(subscription)
+
+
+def deactivate_from_email(db: Session, subscription_id: int, created_at: datetime) -> None:
+    # linkul din email; fara efect daca abonamentul este deja inactiv, a fost sters sau id-ul lui
+    # apartine acum altui abonament (created_at diferit)
+    user_id = db.scalar(select(Subscription.user_id).where(Subscription.id == subscription_id))
+    if user_id is None:
+        return
+    with _user_locked(db, user_id):
+        try:
+            subscription = _find(db, user_id, subscription_id)
+        except SubscriptionNotFoundError:
+            return
+        # comparat in Python: SQLite pastreaza momentul ca text, cu sau fara microsecunde
+        if subscription.created_at == created_at:
+            subscription.is_active = False
 
 
 def get_subscription(db: Session, user_id: int, subscription_id: int) -> Subscription:

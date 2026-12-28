@@ -51,7 +51,9 @@ def check_unsubscribe_url(url: str) -> None:
     # mesajul nu contine linkul: tokenul din el permite dezabonarea
     try:
         parts = urlsplit(url) if isinstance(url, str) and url.isprintable() and " " not in url else None
-        valid = parts is not None and parts.scheme in ("http", "https") and bool(parts.hostname)
+        # port ridica ValueError pentru o valoare imposibila
+        valid = (parts is not None and parts.scheme in ("http", "https") and bool(parts.hostname)
+                 and parts.port != 0)
     except ValueError:
         valid = False
     if not valid:
