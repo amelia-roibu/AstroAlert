@@ -17,8 +17,8 @@ Platforma centralizează informații despre diferite fenomene astronomice. Utili
 
 | Etichetă | Ce cuprinde |
 |---|---|
-| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), regulile de potrivire dintre evenimente și abonamente, șabloanele de email și scrierea lor ca fișiere `.eml`, notificările la apariție (procesarea mesajelor din `outbox`), testele |
-| **Planificat local** | reamintirile, linkul de dezabonare, istoricul notificărilor în API, logurile JSON, reîncercarea automată, interfața web |
+| **Implementat local** | importul celor cinci categorii de evenimente prin joburi rulate manual sau programate de un worker local, evidența rulărilor (`ingestion_runs`), scrierea evenimentelor noi NEO și DONKI în `outbox`, baza de date cu migrări, API-ul de consultare cu filtre, `/health` și `/health/ready`, validarea token-urilor JWT, tabela `users`, furnizorul local de identitate (doar pentru dezvoltare), `GET /api/me`, endpoint-urile de admin pentru importuri, abonamentele (`/api/subscriptions`), regulile de potrivire dintre evenimente și abonamente, șabloanele de email și scrierea lor ca fișiere `.eml`, notificările la apariție (procesarea mesajelor din `outbox`), reamintirile zilnice, testele |
+| **Planificat local** | linkul de dezabonare, istoricul notificărilor în API, logurile JSON, reîncercarea automată, interfața web |
 | **Țintă Azure** | găzduirea și serviciile din secțiunea 3.2; nicio resursă Azure nu este creată încă |
 
 ## Pornire locală (Quick Start)
@@ -116,7 +116,7 @@ python -m app.worker
 | `eclipses` | pe 1 ale lunii, la 05:00 |
 | `meteor-showers` | pe 1 ianuarie, la 04:00 |
 
-La pornire, worker-ul rulează o dată fiecare sursă care nu are încă un import reușit în perioada curentă (intervalul de 6 ore, luna sau anul, în UTC). Contează și importurile făcute din linia de comandă. La fiecare 30 de secunde preia și cererile cu starea `requested` din `ingestion_runs`, apoi trimite notificările pentru evenimentele noi, ca fișiere `.eml` în `.emails/`. Importurile rulează pe rând, iar unul eșuat este înregistrat și nu oprește worker-ul. Oprirea se face cu Ctrl+C, după ce se termină importul în curs. Este suficient un singur worker: doi porniți simultan ar repeta importurile programate. Datele nu se dublează, cu o excepție rară: dacă JPL corectează momentul unei apropieri chiar între două importuri `neo` simultane, ea poate apărea de două ori.
+La pornire, worker-ul rulează o dată fiecare sursă care nu are încă un import reușit în perioada curentă (intervalul de 6 ore, luna sau anul, în UTC). Contează și importurile făcute din linia de comandă. La fiecare 30 de secunde preia și cererile cu starea `requested` din `ingestion_runs`, apoi trimite notificările pentru evenimentele noi, ca fișiere `.eml` în `.emails/`. La prima verificare din fiecare zi UTC trimite și reamintirile zilei (secțiunea 3.3). Importurile rulează pe rând, iar unul eșuat este înregistrat și nu oprește worker-ul. Oprirea se face cu Ctrl+C, după ce se termină importul în curs. Este suficient un singur worker: doi porniți simultan ar repeta importurile programate. Datele nu se dublează, cu o excepție rară: dacă JPL corectează momentul unei apropieri chiar între două importuri `neo` simultane, ea poate apărea de două ori.
 
 **Demonstrație fără internet.** După ce joburile au rulat o dată, API-ul funcționează fără internet, din baza salvată. Pe o bază nouă, fără internet, se poate importa `meteor-showers`.
 
@@ -161,7 +161,7 @@ Portul din adrese trebuie să fie cel pe care rulează API-ul. Dacă în termina
 
 `POST` nu execută importul, doar înregistrează cererea. Ea rămâne `requested` până când o preia worker-ul (`python -m app.worker`), care trebuie pornit separat. Un worker liber o preia în cel mult 30 de secunde; dacă rulează alt import, cererea își așteaptă rândul. API-ul nu știe dacă worker-ul este pornit.
 
-**Abonamente (orice utilizator autentificat).** Un abonament este o regulă de alertă. Cât timp rulează worker-ul, un eveniment nou NEO, explozie solară sau CME care se potrivește (secțiunea 4.2) produce un email local (secțiunea 4.4). Reamintirile pentru eclipse și ploi de meteoriți sunt planificate (#31).
+**Abonamente (orice utilizator autentificat).** Un abonament este o regulă de alertă. Cât timp rulează worker-ul, un eveniment nou NEO, explozie solară sau CME care se potrivește (secțiunea 4.2) produce un email local (secțiunea 4.4). Pentru eclipse și ploi de meteoriți, emailul este o reamintire trimisă cu `remind_days_before` zile înainte.
 
 | Endpoint | Rol |
 |---|---|
@@ -209,7 +209,7 @@ Platforma integrează cinci categorii de evenimente astronomice, toate implement
 - **Ploi de meteoriți** *(implementat)*: cele nouă ploi principale din calendarul IMO (International Meteor Organization), cu perioada de activitate, maximul nominal prezis și rata orară (ZHR) (sursa: set de date fix în `app/data/meteor_showers.json`).
 - **Explozii solare (solar flares)** *(implementat)*: clasa (A, B, C, M, X), începutul, maximul, sfârșitul și regiunea activă (sursa: NASA DONKI).
 - **Ejecții coronale de masă (CME)** *(implementat)*: momentul începerii, viteza, unghiul, tipul de viteză și impactul cu Pământul estimat de modelul WSA-ENLIL (sursa: NASA DONKI).
-- **Abonamente și notificări** *(abonamentele și potrivirea lor cu evenimentele și notificările la apariție sunt implementate local, reamintirile sunt planificate)*: utilizatorul autentificat își definește reguli de alertă. Primește un email când apare un eveniment nou care le respectă (NEO, DONKI) sau o reamintire cu câteva zile înaintea unui eveniment previzibil (eclipse, ploi de meteoriți).
+- **Abonamente și notificări** *(implementate local: abonamentele, potrivirea lor cu evenimentele, notificările la apariție și reamintirile)*: utilizatorul autentificat își definește reguli de alertă. Primește un email când apare un eveniment nou care le respectă (NEO, DONKI) sau o reamintire cu câteva zile înaintea unui eveniment previzibil (eclipse, ploi de meteoriți).
 
 **Sursa datelor NEO.** Apropierile vin din JPL [Close-Approach Data](https://ssd-api.jpl.nasa.gov/doc/cad.html) (CAD), iar clasificarea ca potențial periculos din [Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html) (SBDB). Inițial s-a folosit NASA NeoWs. O comparație pentru 2 noiembrie 2026 – 10 ianuarie 2027, făcută pe 28 decembrie 2026, a arătat că îi lipsesc aproape toate apropierile mici:
 
@@ -355,7 +355,7 @@ Tabele adăugate modelului inițial. Toate sunt implementate: `ingestion_runs`, 
 
 ### 3.3 Decizii pentru etapa locală
 
-> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox`, validarea token-urilor JWT, furnizorul local de identitate, abonamentele, potrivirea lor cu evenimentele, emailurile scrise local și notificările la apariție. Reamintirile și interfața web sunt planificate local.
+> **Stadiu: parțial implementat.** Funcționează joburile, worker-ul care le programează, `.env`, sursele de date, contractul API, scrierea în `outbox`, validarea token-urilor JWT, furnizorul local de identitate, abonamentele, potrivirea lor cu evenimentele, emailurile scrise local, notificările la apariție și reamintirile. Interfața web este planificată local.
 
 - **Fiecare serviciu Azure va sta în spatele unei interfețe mici, cu o implementare locală**, înlocuită de cea Azure în etapa finală:
 
@@ -370,9 +370,14 @@ Tabele adăugate modelului inițial. Toate sunt implementate: `ingestion_runs`, 
 
 - **Outbox tranzacțional** *(implementat local)*. Un eveniment nou NEO sau DONKI și mesajul lui se scriu în aceeași tranzacție, deci evenimentul nu poate fi salvat fără mesajul de notificare. Evenimentele care existau în baza de date înainte de introducerea tabelei nu primesc mesaje. Service Bus este doar mijlocul de transport.
 - **Data canonică a evenimentului.** `astronomical_events.start_date` este data după care se filtrează, se sortează și se trimit reamintirile: data apropierii (NEO), data eclipsei sau data maximului (ploi de meteoriți).
-- **Două tipuri de notificări** *(la apariție: implementat local; reamintirile: planificate local, #31)*:
+- **Două tipuri de notificări** *(implementate local)*:
   - la apariție, pentru NEO și DONKI: doar aceste tipuri primesc rânduri în `outbox`;
   - reamintire cu N zile înainte de data canonică (implicit 7), pentru eclipse și ploi de meteoriți, care sunt cunoscute cu ani înainte. Ele nu primesc rânduri în `outbox`.
+- **Reamintirile se verifică o dată pe zi** *(implementat local)*, la prima verificare a worker-ului din ziua UTC respectivă. O eroare de configurare sau a bazei de date reia verificarea după 30 de secunde, în aceeași zi.
+  - Se trimit doar în ziua aflată cu exact `remind_days_before` zile calendaristice înaintea datei canonice. O zi ratată nu se recuperează: un abonament creat după data reamintirii nu primește email pentru acel eveniment, iar dacă nicio verificare nu are loc în ziua respectivă, reamintirea se pierde. Așa se întâmplă când worker-ul este oprit toată ziua sau când este pornit chiar înainte de miezul nopții (UTC), iar importurile de la pornire se termină după. Un abonament sau un eveniment adăugat chiar în ziua reamintirii, după verificare, este luat în calcul doar dacă worker-ul este repornit în aceeași zi.
+  - Fiecare abonament primește cel mult o reamintire pentru un eveniment, chiar dacă `remind_days_before` se schimbă ulterior. Excepție: identificatorul unei eclipse conține data ei, deci o dată corectată de NASA ar apărea ca un eveniment nou, cu altă reamintire.
+  - Stările din tabela `notifications` și regula „cel mult un email” sunt cele din secțiunea 4.1. Diferența este că, după o oprire sau o eroare, reamintirile netrimise se reiau doar până la sfârșitul aceleiași zile UTC.
+  - Data eclipselor este în TD, cu aproximativ un minut înaintea UTC. Diferența nu schimbă ziua la nicio eclipsă din setul 2011–2050: orele maximului sunt între 00:26 și 23:56 TD.
 - **Doar evenimentele noi declanșează alerte** *(implementat local)*. Actualizarea unui eveniment existent nu creează un mesaj în `outbox` și nu trimite email (limitare asumată). Un email pleacă numai pentru evenimentele apărute după crearea abonamentului; cele existente vor fi afișate la abonare, fără email (#33).
 - **Un CME așteaptă simularea** *(implementat local)*. Mesajul lui se procesează când există o simulare completă sau, cel târziu, la 24 de ore de la începutul CME-ului, ca emailul să conțină efectul estimat asupra Pământului. O predicție schimbată după trimiterea emailului nu se mai anunță.
 - **Mesajele prea vechi se închid fără email** *(implementat local)*: un NEO a cărui dată de apropiere a trecut, o explozie solară sau un CME început cu peste 72 de ore în urmă. Astfel, o bază nouă sau o pauză lungă a worker-ului nu produce emailuri despre evenimente depășite. Numărul lor apare în log.
@@ -534,7 +539,7 @@ Limitările datelor NEO sunt în secțiunea 2.
 
 ### 4.4 Emailurile
 
-> **Stadiu: parțial implementat.** Emailurile la apariție sunt scrise local de worker. Reamintirile (#31) și linkul semnat de dezabonare (#32) sunt planificate; până atunci linkul din emailuri nu funcționează. Trimiterea reală, prin Azure Communication Services, este țintă Azure (#50).
+> **Stadiu: parțial implementat.** Emailurile la apariție și reamintirile sunt scrise local de worker. Linkul semnat de dezabonare (#32) este planificat; până atunci linkul din emailuri nu funcționează. Trimiterea reală, prin Azure Communication Services, este țintă Azure (#50).
 
 - **Interfața.** `EmailSender.send(message)` trimite un email sau ridică `EmailSendError`. Implementarea se alege cu `EMAIL_SENDER`. O valoare necunoscută produce o eroare la crearea sender-ului, iar API-ul pornește normal.
 - **Implementarea locală** scrie fiecare email ca fișier `.eml` standard, care poate fi deschis cu un client de email. Numele conține momentul UTC și un id unic, nu și adresa. Fișierul apare la calea finală abia după ce este scris complet. O oprire bruscă poate lăsa un fișier `.tmp`, care poate fi șters.
